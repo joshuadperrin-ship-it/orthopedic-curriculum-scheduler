@@ -204,4 +204,37 @@ test("Staged migration, readback and refusal to overwrite", () => {
     fs.rmSync(tmp, { recursive: true });
   }
 });
-console.log(count, "test groups passed");
+const {fillGaps,repairSwap}=require('./shared.cjs');
+test('Manual swaps survive refill and a second run',()=>{
+  const swapped=apply(clone(s),{type:'move',id:'PD-05',date:'2027-08-04',swap:true});
+  const gap=apply(clone(swapped),{type:'remove',id:'GR-01'});
+  const filled=fillGaps(gap);
+  validate(filled,true);
+  assert.deepEqual(filled.events.map(e=>e.id),swapped.events.map(e=>e.id));
+  assert.deepEqual(fillGaps(filled),filled);
+  assert.equal(validate(gap).length,1);
+});
+test('Three-way repair resolves FRD collision without altering source',()=>{
+ const x=clone(s);
+ item(x,'PD-05').presenter="Chief";
+ const target=item(x,'BS-07').date;
+ assert.throws(()=>apply(clone(x),{type:"move",id:"PD-05",date:target,swap:true}),/FRD/);
+ const proposal=repairSwap(x,'PD-05',target);
+ validate(proposal,true);
+ assert.equal(item(proposal,'PD-05').date,target);
+ assert.equal(item(proposal,'PD-05').presenter,"Chief");
+ assert.equal(proposal.events.filter(e=>item(x,e.id).date!==e.date).length,3);
+ assert.notEqual(item(x,'PD-05').date,target);
+});
+test('Protected sources and destinations cannot be rotated',()=>{
+ for(const id of ['PD-05','BS-07']){
+  let x=clone(s);item(x,id).locked=true;
+  assert.equal(repairSwap(x,'PD-05',item(x,'BS-07').date),null);
+ }
+});
+test('Locked vacancy returns actionable capacity error',()=>{
+ const x=apply(clone(s),{type:'remove',id:'PD-05'});
+ x.events.find(e=>e.kind==='Open').locked=true;
+ assert.throws(()=>fillGaps(x),/Release a reserve/);
+});
+console.log(count,"test groups passed");

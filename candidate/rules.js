@@ -455,3 +455,57 @@ function makeICS(s, revision, { includeNotes = false } = {}) {
   }
   return [...out, "END:VCALENDAR", ""].map(fold).join("\r\n");
 }
+
+// Search open dates first so a routine refill leaves manual moves intact.
+// Bound the number of trial calendars to keep the browser responsive.
+function fillGaps(state) {
+  const draft = structuredClone(state);
+  const missing = validate(draft);
+  const open = draft.events.filter(e => e.kind === "Open" && !fixed(e));
+  if (!missing.length) return draft;
+  if (missing.length > open.length) throw Error(
+    "Need " + (missing.length-open.length) + " more open date(s). Release a reserve or unlock an empty date first."
+  );
+  const preferred = new Map(SEED.template.map(e => ["conference:"+e.id,e.date]));
+  missing.sort((a,b)=>Number(!a.year)-Number(!b.year) ||
+    (preferred.get(a.internalId)||"z").localeCompare(preferred.get(b.internalId)||"z"));
+  let trials = 240;
+  function visit(i) {
+    if (i===missing.length) {
+      try { validate(draft,true); return true; } catch { return false; }
+    }
+    const l=missing[i], original=preferred.get(l.internalId);
+    const choices=open.filter(e=>e.kind==="Open" && (!l.year || l.year===e.year))
+      .sort((a,b)=>Number(b.date===original)-Number(a.date===original));
+    for (const e of choices) {
+      if (--trials<0) return false;
+      const old={...e};
+      Object.assign(e,{kind:EDU,id:l.id,title:l.title,format:l.format,conferenceInternalId:l.internalId});
+      if (visit(i+1)) return true;
+      delete e.conferenceInternalId;
+      Object.assign(e,old);
+    }
+    return false;
+  }
+  return visit(0) ? draft : null;
+}
+
+// Try source → target → third → source, nearest third date first.
+function repairSwap(state,id,date) {
+  const a=state.events;
+  const eligible=e=>e.kind===EDU && !fixed(e) && e.format!=="OR";
+  const i=a.findIndex(e=>e.id===id && eligible(e));
+  const j=a.findIndex(e=>e.date===date && eligible(e));
+  if(i<0 || j<0 || i===j || a[i].year!==a[j].year) return null;
+  const distance=k=>Math.abs(Date.parse(a[k].date)-Date.parse(date));
+  const options=a.map((e,k)=>k).filter(k=>k!==i && k!==j && eligible(a[k]) && a[k].year===a[i].year)
+    .sort((x,y)=>distance(x)-distance(y));
+  for(const k of options){
+    const events=a.slice();
+    for(const [from,to] of [[i,j],[j,k],[k,i]]) events[to]={...a[from],date:a[to].date};
+    const trial={...state,events};
+    try{validate(trial)}catch{continue}
+    return structuredClone(trial);
+  }
+  return null;
+}

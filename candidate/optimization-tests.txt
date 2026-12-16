@@ -1,0 +1,31 @@
+PASS Baseline integrity
+PASS Duplicate conference
+PASS Missing date
+PASS Wrong year
+PASS Double booked
+PASS Friday
+PASS July break
+PASS Unpaired resident meeting
+PASS Radiology reassignment
+PASS Missing research date
+PASS OITE protected
+PASS Duplicate identity
+PASS Maximum gap
+PASS Consecutive sessions
+PASS Prerequisite
+PASS Invalid lab linkage
+PASS Mandatory pairs
+PASS Block order
+PASS Completed and locked placements
+PASS Remove and refill
+PASS Afternoon lab coexistence
+PASS FRD conflict
+PASS ICS encoding and Eastern times
+PASS Internal notes stay private and moves retain event identity
+PASS Future cycles 2028–2090
+PASS Staged migration, readback and refusal to overwrite
+PASS Manual swaps survive refill and a second run
+PASS Three-way repair resolves FRD collision without altering source
+PASS Protected sources and destinations cannot be rotated
+PASS Locked vacancy returns actionable capacity error
+30 test groups passed

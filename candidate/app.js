@@ -350,30 +350,43 @@ function roll() {
     }
   });
 }
-function reflow() {
-  attempt(() => {
-    let next = optimize(data.state),
-      diff = next.events.filter(
-        (e) =>
-          e.kind === EDU &&
-          !data.state.events.some((x) => x.id === e.id && x.date === e.date),
-      );
-    if (!diff.length)
-      return alert("All sessions match the generated schedule.");
-    let d = modal(
-      "Review " + diff.length + " assignments",
-      '<button class="primary">Apply to draft</button>' +
-        diff
-          .map(
-            (e) => "<p>" + e.date + " · " + esc(e.id + " " + e.title) + "</p>",
-          )
-          .join(""),
-    );
-    d.querySelector(".primary").onclick = () => {
-      temporaryCommit(next);
-      d.close();
-    };
+function reviewChanges(source,next,label,parent){
+  const before=new Map(source.events.map(e=>[e.id,e.date]));
+  const diff=next.events.filter(e=>e.kind===EDU && before.get(e.id)!==e.date);
+  if(!diff.length)return alert("All morning sessions are scheduled. No dates changed.");
+  const moves=diff.filter(e=>before.has(e.id)).length;
+  const d=modal(label, '<p>'+ (diff.length-moves)+' newly assigned · '+moves+' moved</p>'+
+    '<button class="primary">Apply to draft</button>'+
+    diff.map(e=>'<p><b>'+esc(e.id)+'</b> · '+esc(before.get(e.id)||"Unassigned")+' → '+esc(e.date)+'<br>'+esc(e.title)+'</p>').join(''));
+  d.querySelector('.primary').onclick=()=>attempt(()=>{
+    check(source===data.state,"Schedule changed. Review again.");
+    temporaryCommit(next);d.close();parent?.close();
   });
+}
+function reflow(rebuild=false){
+  attempt(()=>{
+    const source=data.state;
+    const filled=rebuild?null:fillGaps(source);
+    const next=filled||optimize(source);
+    reviewChanges(source,next,filled?"Fill open dates":"Review regenerated schedule");
+  });
+}
+function findSession(){
+  const d=modal("Find a session",'<input type="search" placeholder="ID, title, presenter or date" style="width:100%"><div class="results"></div>');
+  const input=d.querySelector("input"),results=d.querySelector(".results");
+  input.oninput=()=>{
+    results.replaceChildren();
+    const q=input.value.trim().toLowerCase();
+    for(const e of data.state.events.filter(e=>e.kind!=="No conference" &&
+      [e.id,e.title,e.presenter,e.kind,e.date].join(" ").toLowerCase().includes(q)).slice(0,40)){
+      const b=document.createElement("button");
+      b.textContent=e.date+" · "+([EDU,LAB].includes(e.kind)?e.id+" · ":"")+e.title;
+      b.onclick=()=>{d.close();month=e.date.slice(0,7);drawMonth();sessionPanel(e)};
+      results.append(b);
+    }
+    if(!results.children.length)results.textContent="No matching dates";
+  };
+  input.oninput();input.focus();
 }
 function drawMonth() {
   let s = data.state,
@@ -390,13 +403,13 @@ function drawMonth() {
     end +
     '" value="' +
     month +
-    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
+    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
     a.filter((e) => e.kind === EDU).length +
     " assigned · " +
     missing.length +
     " unassigned · " +
     a.filter(fixed).length +
-    ' protected · Eastern time</p><p>Drag to swap or select a session to move, protect or assign a presenter. Use the inventory below for blocks and afternoon labs.</p><div class="grid"></div>';
+    ' protected · Eastern time</p><p>Auto-schedule fills gaps first. Rebuild can move unlocked sessions. Review every change before applying it.</p><div class="grid"></div>';
   let grid = panel.querySelector(".grid");
   for (let name of ["Monday", "Tuesday", "Wednesday", "Thursday"])
     grid.insertAdjacentHTML("beforeend", '<b class="heading">' + name + "</b>");
@@ -453,6 +466,10 @@ function drawMonth() {
     drawMonth();
   };
   panel.querySelector("input").onchange = (e) => jump(e.target.value);
+  $("backMonth").disabled=month===start;
+  $("nextMonth").disabled=month===end;
+  $("backMonth").setAttribute("aria-label","Previous month");
+  $("nextMonth").setAttribute("aria-label","Next month");
   $("backMonth").onclick = () => jump(add(month + "-01", -1).slice(0, 7));
   $("nextMonth").onclick = () => jump(add(month + "-01", 32).slice(0, 7));
   $("undoDraft").disabled = !undoStack.length;
@@ -473,8 +490,15 @@ function moveSession(id, date, d) {
       "Choose a teaching date",
     );
     if (target.id === id) return;
-    let s = apply(clone(data.state), { type: "move", id, date, swap: true });
-    validate(s);
+    let s;
+    try {
+      s=apply(clone(data.state),{type:"move",id,date,swap:true});
+      validate(s);
+    } catch(error) {
+      const alternative=repairSwap(data.state,id,date);
+      if(alternative)return reviewChanges(data.state,alternative,"Three-way swap · "+error.message,d);
+      throw error;
+    }
     if (
       target.kind === EDU &&
       !confirm("Swap " + id + " with " + target.id + " on " + date + "?")

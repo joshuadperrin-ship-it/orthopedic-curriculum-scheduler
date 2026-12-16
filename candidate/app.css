@@ -69,3 +69,5 @@
     display: none;
   }
 }
+.results button{display:block;text-align:left;width:100%;white-space:normal;margin:5px 0}
+.results{max-height:55vh;overflow:auto;padding:6px}
