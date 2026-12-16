@@ -60,7 +60,7 @@ The server uses a local SQLite database with an append-only revision history, se
 
 ## Calendar integration
 
-ICS is a one-time import. For ongoing one-way updates publish on an isolated HTTPS host, copy the private subscription URL and use Google Calendar's From URL option. Anyone with that URL can read the published schedule and presenter notes. Keep sensitive information out of notes. Client refresh is asynchronous. No OAuth, two-way editing or Google account access is included. Afternoon lab times remain unspecified and are omitted along with reserves, breaks and open dates. Morning starts are 6:45 Eastern with Wednesday endings at 7:45 and other endings at 7:30. US daylight saving rules are encoded.
+ICS is a one-time import. For ongoing one-way updates publish on an isolated HTTPS host, copy the private subscription URL and use Google Calendar's From URL option. Anyone with that URL can read the published schedule and presenter names. The current client excludes internal notes from subscriptions. Private ICS with notes is for staff only. Keep sensitive information out of notes. Client refresh is asynchronous. No OAuth, two-way editing or Google account access is included. Afternoon lab times remain unspecified and are omitted along with reserves, breaks and open dates. Morning starts are 6:45 Eastern with Wednesday endings at 7:45 and other endings at 7:30. US daylight saving rules are encoded.
 
 ## Import without touching production
 

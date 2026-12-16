@@ -155,6 +155,16 @@ test("ICS encoding and Eastern times", () => {
     343,
   );
 });
+test("Internal notes stay private and moves retain event identity", () => {
+  const x=clone(s), e=item(x,"TR-03");
+  e.note="internal staff details";
+  const feed=makeICS(x,1);
+  assert.ok(!feed.includes(e.note));
+  assert.ok(makeICS(x,1,{includeNotes:true}).includes(e.note));
+  const uid = feed.match(/UID:.*TR-03@wsu-ortho/)[0];
+  e.date="2027-07-28";
+  assert.ok(makeICS(x,2).includes(uid+"\r\nDTSTAMP:"));
+});
 test("Future cycles 2028–2090", () => {
   for (let y = 2028; y <= 2090; y++) {
     let x = optimize(s, y, [y + "-11-03", y + 1 + "-11-03"], true);

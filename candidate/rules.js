@@ -397,12 +397,13 @@ function optimize(state, y = state.start, exams = state.exams, reset = false) {
   validate(s, true);
   return s;
 }
-function makeICS(s, revision) {
+function makeICS(s, revision, { includeNotes = false } = {}) {
   let out = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//WSU//Orthopaedics//EN",
     "CALSCALE:GREGORIAN",
+    "X-WR-CALNAME:Wright State Orthopaedics",
   ];
   function clean(v) {
     return String(v || "")
@@ -445,7 +446,7 @@ function makeICS(s, revision) {
         ),
       "DESCRIPTION:" +
         clean(
-          [e.kind === EDU ? e.id : "", e.presenter, e.note]
+          [e.kind === EDU ? e.id : "", e.presenter, includeNotes ? e.note : ""]
             .filter(Boolean)
             .join("\n"),
         ),

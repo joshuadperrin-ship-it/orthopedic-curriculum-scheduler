@@ -181,7 +181,7 @@ async function startApp() {
   }
   $("page-exports").insertAdjacentHTML(
     "afterbegin",
-    '<button onclick="ics()">Download ICS</button><button onclick="exportIt()">Schedule CSV</button><button onclick="historyPanel()">Restore backup</button>',
+    '<button onclick="ics()">Download ICS</button><button onclick="ics(true)">Private ICS with notes</button><button onclick="exportIt()">Schedule CSV</button><button onclick="historyPanel()">Restore backup</button>',
   );
   $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
@@ -608,10 +608,10 @@ function sessionPanel(e) {
   if ([EDU, LAB].includes(e.kind) && e.format !== "OR")
     button("Unschedule", () => change("remove"));
 }
-function ics() {
+function ics(includeNotes=false) {
   download(
-    "Wright-State-" + data.state.start + ".ics",
-    makeICS(data.state, rev),
+    "Wright-State-" + data.state.start + (includeNotes ? "-private.ics" : ".ics"),
+    makeICS(data.state, rev, { includeNotes }),
     "text/calendar",
   );
 }
@@ -619,7 +619,8 @@ function publish() {
   attempt(async () => {
     check(!changed && rev, "Save the draft first");
     validate(data.state, true);
-    if (confirm("Publish saved staging revision " + rev + " to subscribers?")) {
+    const count = data.state.events.filter(e=>!["No conference","Reserve","Open",LAB].includes(e.kind)).length;
+    if (confirm("Publish " + count + " events from staging revision " + rev + "?\n\nAnyone with the subscription link can see titles, times, conference IDs and presenters. Internal notes and undated lab times are excluded.")) {
       await request("publish", { rev });
       feedLink();
     }

@@ -21,14 +21,16 @@ PASS Remove and refill
 PASS Afternoon lab coexistence
 PASS FRD conflict
 PASS ICS encoding and Eastern times
+PASS Internal notes stay private and moves retain event identity
 PASS Future cycles 2028–2090
 PASS Staged migration, readback and refusal to overwrite
-25 test groups passed
-Staging http://127.0.0.1:38735
+26 test groups passed
+343 unique events passed title, local date, Eastern time, duration and privacy checks
+Staging http://127.0.0.1:42431
 Release 3 integration checks passed
 Navigation, drag, undo, lock, persistence, ICS passed
 Stale writes, feed, rotation, viewer and editor restrictions passed
-Staging http://127.0.0.1:38735
+Staging http://127.0.0.1:42431
 Restart, rollover, restore passed
 Editor, auto-fill and reserve override passed
 Offline save, reload, mobile planner width passed
