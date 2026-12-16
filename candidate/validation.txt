@@ -35,4 +35,6 @@ Offline save, reload, mobile planner width passed
 Migration twice, anonymous denial and private schema isolation passed
 Static subpath, local default, production rejection and simulated sign-in passed
 Roles, handoff, immediate revocation and stale write rejection passed
+Rejected seven invalid writes without changing the revision
+Unscheduled draft, incomplete publication rejection, rollover and original snapshot readback passed
 Publish, feed isolation, protected dates, token rotation and recovery passed

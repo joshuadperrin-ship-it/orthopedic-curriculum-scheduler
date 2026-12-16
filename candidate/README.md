@@ -22,7 +22,7 @@ Use a separate Supabase project, a separate static origin, synthetic data and co
 
 Run node tests.cjs and browser.py as described below. For the Supabase suite install @electric-sql/pglite@0.6.3 in a temporary npm prefix, set NODE_PATH to its node_modules and run CHROME=/path/to/chromium python pages-test.py with Playwright installed. The browser intercepts every network request. PGlite executes the migration and access checks with fixture users and simulated Auth/PostgREST transport. The feed handler runs locally. No real identity provider, Supabase gateway, hosted Edge runtime, Pages deployment or Google subscription was used.
 
-Client checks cover scheduling. The database enforces role access, revision conflicts, snapshot shape, duplicate slots and protected editor changes. It does not reproduce every scheduling rule. Only trusted administrators should publish. A production migration and rollback rehearsal require an independently verified database export and separate approval.
+Client checks cover scheduling. The database enforces role access, revision conflicts, snapshot shape, duplicate slots, complete morning date coverage, meeting pairs, weekly FRD limits, assigned identities, publication coverage and protected editor changes. It does not reproduce every scheduling rule. Only trusted administrators should publish. A production migration and rollback rehearsal require an independently verified database export and separate approval.
 
 # Wright State Orthopaedics • Staging candidate
 

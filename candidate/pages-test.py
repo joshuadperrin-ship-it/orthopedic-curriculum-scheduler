@@ -62,6 +62,24 @@ try:
   p.evaluate("request('users',{email:'u4@example.test',role:'disabled'})")
   denied('No staging',id=4,op='state')
   print('Roles, handoff, immediate revocation and stale write rejection passed')
+  import copy
+  def reject_edit(reason,kind,**changes):
+   bad=copy.deepcopy(state)
+   next(e for e in bad['events'] if e['kind']==kind).update(changes)
+   denied(reason,id=1,op='save',payload={'rev':1,'state':bad})
+  reject_edit('Invalid calendar','No conference',date='2027-07-02')
+  reject_edit('assignment','General education',conferenceInternalId='conference:missing')
+  reject_edit('Invalid calendar','Fracture conference',year=2)
+  bad=copy.deepcopy(state)
+  next(e for e in bad['events'] if e['kind']=='M&M')['kind']='Open'
+  denied('meeting pair',id=1,op='save',payload={'rev':1,'state':bad})
+  bad=copy.deepcopy(state);bad['events'].pop()
+  denied('Missing morning',id=1,op='save',payload={'rev':1,'state':bad})
+  bad=copy.deepcopy(state);bad['curriculum']['lectures'].append(bad['curriculum']['lectures'][0])
+  denied('duplicate curriculum',id=1,op='save',payload={'rev':1,'state':bad})
+  denied('Feed count',id=1,op='publish',payload={'rev':1,'ics':'BEGIN:VCALENDAR\r\nEND:VCALENDAR'})
+  assert rpc(id=1,op='state')['rev']==1
+  print('Rejected seven invalid writes without changing the revision')
   p.evaluate("request('publish',{rev})")
   link=p.evaluate("request('feed').then(v=>v.url)")
   saved=rpc(url=link)
@@ -74,6 +92,14 @@ try:
   p.evaluate("request('rotate',{})")
   assert rpc(url=link)['status']==404
   assert p.evaluate("request('history/1').then(v=>v.revision)") ==1
+  draft=p.evaluate("snapshot(apply(clone(data.state),{type:'remove',id:'PD-05'})).state")
+  assert rpc(id=1,op='save',payload={'rev':2,'state':draft})['rev']==3
+  denied('assignment',id=1,op='publish',payload={'rev':3,'ics':saved['ics']})
+  future=p.evaluate("optimize(data.state,2029,['2029-11-03','2030-11-02'],true)")
+  denied('Admin required',id=2,op='save',payload={'rev':3,'state':future})
+  assert rpc(id=1,op='save',payload={'rev':3,'state':future})['rev']==4
+  assert rpc(id=1,op='restore',payload={'rev':1})==state
+  print('Unscheduled draft, incomplete publication rejection, rollover and original snapshot readback passed')
   assert not errors,errors
   print('Publish, feed isolation, protected dates, token rotation and recovery passed')
 finally:
