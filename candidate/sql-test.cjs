@@ -11,6 +11,10 @@ async function main() {
  create function auth.uid() returns uuid language sql as $$select current_setting('test.actor',true)::uuid$$;
  create table public.scheduler_state(revision int); insert into public.scheduler_state values(123);`);
   const migration = fs.readFileSync("supabase/staging.sql", "utf8");
+  // Hosted REST rejects unqualified updates, even on a one-row table.
+  const writes = migration.match(/update\s+wsu_stage\.head\s+set[^;]+;/gi) || [];
+  assert.equal(writes.length, 3);
+  for (const write of writes) assert.match(write, /where\s+singleton\s*=\s*true\s*;/i);
   await db.exec(migration);
   await db.exec(migration);
   for (let i = 1; i <= 4; i++) {

@@ -123,7 +123,7 @@ begin
   end if;
   h.rev:=h.rev+1;
   insert into wsu_stage.history(rev,author,draft) values(h.rev,actor,jsonb_set(incoming,'{revision}',to_jsonb(h.rev)));
-  update wsu_stage.head set rev=h.rev;
+  update wsu_stage.head set rev=h.rev where singleton = true;
   return jsonb_build_object('rev',h.rev);
  end if;
  if privilege<>'admin' then raise exception 'Admin required'; end if;
@@ -132,11 +132,11 @@ begin
   perform wsu_stage.check_schedule(prev,true);
   if regexp_count(payload->>'ics','BEGIN:VEVENT')<>(select count(*) from jsonb_array_elements(prev->'events') e
    where e->>'kind' not in ('No conference','Reserve','Open','Afternoon')) then raise exception 'Feed count mismatch'; end if;
-  update wsu_stage.head set published=h.rev,ics=payload->>'ics';
+  update wsu_stage.head set published=h.rev,ics=payload->>'ics' where singleton = true;
   return jsonb_build_object('rev',h.rev);
  elsif op='feed' then return jsonb_build_object('key',h.token);
  elsif op='rotate' then
-  update wsu_stage.head set token=gen_random_uuid()::text;
+  update wsu_stage.head set token=gen_random_uuid()::text where singleton = true;
   return '{}'::jsonb;
  elsif op='member' then
   select id into strict target from auth.users where lower(auth.users.email)=lower(trim(payload->>'email')) and email_confirmed_at is not null;
