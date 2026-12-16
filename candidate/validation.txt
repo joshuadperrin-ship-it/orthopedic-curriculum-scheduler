@@ -1,0 +1,38 @@
+PASS Baseline integrity
+PASS Duplicate conference
+PASS Missing date
+PASS Wrong year
+PASS Double booked
+PASS Friday
+PASS July break
+PASS Unpaired resident meeting
+PASS Radiology reassignment
+PASS Missing research date
+PASS OITE protected
+PASS Duplicate identity
+PASS Maximum gap
+PASS Consecutive sessions
+PASS Prerequisite
+PASS Invalid lab linkage
+PASS Mandatory pairs
+PASS Block order
+PASS Completed and locked placements
+PASS Remove and refill
+PASS Afternoon lab coexistence
+PASS FRD conflict
+PASS ICS encoding and Eastern times
+PASS Future cycles 2028–2090
+PASS Staged migration, readback and refusal to overwrite
+25 test groups passed
+Staging http://127.0.0.1:38735
+Release 3 integration checks passed
+Navigation, drag, undo, lock, persistence, ICS passed
+Stale writes, feed, rotation, viewer and editor restrictions passed
+Staging http://127.0.0.1:38735
+Restart, rollover, restore passed
+Editor, auto-fill and reserve override passed
+Offline save, reload, mobile planner width passed
+Migration twice, anonymous denial and private schema isolation passed
+Static subpath, local default, production rejection and simulated sign-in passed
+Roles, handoff, immediate revocation and stale write rejection passed
+Publish, feed isolation, protected dates, token rotation and recovery passed

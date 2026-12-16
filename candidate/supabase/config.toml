@@ -1,0 +1,2 @@
+[functions.wsu-calendar]
+verify_jwt = false

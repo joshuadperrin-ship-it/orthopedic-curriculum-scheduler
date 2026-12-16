@@ -1,0 +1,456 @@
+const EDU = "General education",
+  LAB = "Afternoon",
+  fixed = (e) => e.locked || e.status === "Completed";
+const basePairs = structuredClone(PAIRS);
+const check = (ok, msg) => {
+  if (!ok) throw Error(msg);
+};
+function calendar(y, exams, c) {
+  if (y === 2027 && !exams) return structuredClone(SEED.template);
+  check(exams?.length === 2, "Enter both OITE dates");
+  let a = generate(y, "manual", []),
+    by = new Map(a.map((e) => [e.date, e]));
+  let rad = [
+      "Adult Reconstruction",
+      "Hand and Upper Extremity",
+      "Spine",
+      "Sports Medicine",
+      "Shoulder and Elbow",
+      "Foot and Ankle",
+      "Pathology and Oncology",
+    ],
+    i = 0;
+  function mark(e, k, t = k) {
+    Object.assign(e, empty(e), { kind: k, title: t });
+  }
+  for (let e of a)
+    if (
+      !["No conference", "Fracture conference", "Department meeting"].includes(
+        e.kind,
+      )
+    )
+      mark(e, "Open", "Available");
+  for (let n of [1, 2]) {
+    let rows = a.filter((e) => e.year === n),
+      k = y + n - 1;
+    for (let j = 0; j < 12; j++) {
+      let m = ((j + 6) % 12) + 1,
+        z = k + (m < 7),
+        d = nth(z, m, 4, 3),
+        p = by.get(add(d, -1)),
+        r = by.get(d);
+      if (
+        r.kind === "Open" &&
+        (p.kind === "Open" || p.date.endsWith("07-14"))
+      ) {
+        mark(p, "M&M");
+        mark(r, "Resident meeting");
+      }
+      if (j % 3 === 1) {
+        let target = nth(z, m, 3, 2),
+          x = rows.find(
+            (e) =>
+              e.date >= target &&
+              e.date.slice(0, 7) === target.slice(0, 7) &&
+              day(e.date) === 3 &&
+              e.kind === "Open",
+          );
+        check(x, "Research conflict " + target);
+        mark(x, "Research meeting");
+      }
+    }
+    let mondays = rows.filter((e) => day(e.date) === 1 && e.kind === "Open");
+    for (let j = 0; j < 11; j++)
+      mark(
+        mondays[Math.floor((j * mondays.length) / 11)],
+        "Specialty radiology",
+        rad[i++ % rad.length],
+      );
+    let exam = exams[n - 1];
+    check(
+      yearOf(exam, y) === n && add(exam, 0) === exam,
+      "Invalid OITE date for year " + n,
+    );
+    let review = rows
+      .filter(
+        (e) => e.kind === "Open" && e.date < exam && e.date >= add(exam, -21),
+      )
+      .slice(-6);
+    check(review.length === 6, "Insufficient OITE review slots");
+    review.forEach((e) => mark(e, "Review"));
+    let open = rows.filter((e) => e.kind === "Open"),
+      count = open.length - 103;
+    check(count >= 0, "Insufficient capacity for year " + n);
+    let post = add(week(exam), 7),
+      thanksgiving = nth(k, 11, 4, 4);
+    let score = (e) =>
+      week(e.date) === post ? 0 : week(e.date) === week(thanksgiving) ? 1 : 2;
+    open
+      .sort((a, b) => score(a) - score(b) || b.date.localeCompare(a.date))
+      .slice(0, count)
+      .forEach((e) => mark(e, "Reserve"));
+  }
+  return a;
+}
+function validate(s, complete = false) {
+  let { events: a, curriculum: c } = s;
+  check(
+    Number.isInteger(s.start) && s.start >= 2020 && s.start <= 2090,
+    "Invalid cycle",
+  );
+  check(
+    !s.exceptions ||
+      Object.entries(s.exceptions).every(
+        ([date, reason]) =>
+          typeof reason === "string" && reason.trim() && reason.length < 500,
+      ),
+    "Invalid override reason",
+  );
+  let ids = new Map(),
+    internal = new Set(),
+    members = new Set(),
+    seen = new Set(),
+    slots = new Map(),
+    weeks = new Set();
+  for (let l of [...c.lectures, ...c.blocks]) {
+    check(
+      /^[A-Za-z0-9_-]+$/.test(l.id) &&
+        !ids.has(l.id) &&
+        l.internalId &&
+        !internal.has(l.internalId),
+      "Invalid or duplicate ID " + l.id,
+    );
+    ids.set(l.id, l);
+    internal.add(l.internalId);
+  }
+  for (let r of c.archive || [])
+    check(!internal.has(r.record?.internalId), "Active archive record");
+  let labs = new Set(
+    c.lectures.filter((l) => l.category === LAB).map((l) => l.internalId),
+  );
+  for (let l of c.lectures)
+    check(
+      (l.labInternalIds || []).every((id) => labs.has(id)),
+      "Missing lab link " + l.id,
+    );
+  for (let b of c.blocks)
+    for (let id of b.ids) {
+      check(
+        !members.has(id) && ids.get(id)?.block === b.id,
+        "Invalid block member " + id,
+      );
+      members.add(id);
+    }
+  for (let l of c.lectures)
+    check(!l.block || members.has(l.id), "Orphan " + l.id);
+  for (let pair of basePairs) {
+    let remapped = pair.map(
+      (id) => c.blocks.find((b) => b.internalId === "block:" + id)?.id,
+    );
+    if (remapped.every(Boolean))
+      check(
+        (c.mandatoryPairs || basePairs).some(
+          (p) => p.join() === remapped.join(),
+        ),
+        "Missing approved pair " + pair,
+      );
+  }
+  let shape = calendar(s.start, s.exams, c),
+    expected = new Map(shape.map((e) => [e.date, e])),
+    placed = new Map();
+  for (let e of a) {
+    let t = expected.get(e.date),
+      lab = e.kind === LAB;
+    check(t && t.year === e.year, "Invalid date " + e.date);
+    check(
+      /^[A-Za-z0-9_-]+$/.test(e.id) && typeof e.title === "string",
+      "Invalid event data",
+    );
+    check(
+      [EDU, LAB].includes(e.kind) || e.id === "R-" + e.date,
+      "Invalid recurring identity " + e.date,
+    );
+    let key = e.date + (lab ? "pm" : "am");
+    check(!slots.has(key), "Double booking " + key);
+    slots.set(key, e);
+    if (!lab) {
+      let flex =
+        [EDU, "Open", "Review"].includes(t.kind) ||
+        (t.kind === "Reserve" && s.exceptions?.[e.date]?.trim());
+      if (!flex) check(e.id === t.id, "Invalid recurring ID " + e.date);
+      check(
+        flex ? [EDU, "Open"].includes(e.kind) : e.kind === t.kind,
+        "Protected date " + e.date,
+      );
+      if (flex)
+        check(
+          (t.format === "OR" || t.kind === "Review") === (e.format === "OR"),
+          "OITE review protected " + e.date,
+        );
+      if (t.kind === "Specialty radiology")
+        check(t.title === e.title, "Radiology rotation changed");
+    }
+    if (lab || e.kind === EDU) {
+      let l = ids.get(e.id);
+      check(
+        !e.conferenceInternalId || e.conferenceInternalId === l?.internalId,
+        "Calendar reference " + e.id,
+      );
+      check(
+        l &&
+          !l.ids &&
+          (!l.year || l.year === e.year) &&
+          lab === (l.category === LAB) &&
+          (!lab || t.kind !== "No conference") &&
+          !seen.has(e.id) &&
+          l.format === e.format,
+        "Invalid assignment " + e.id,
+      );
+      seen.add(e.id);
+      placed.set(e.id, e.date);
+      if (e.format === "FRD") {
+        check(
+          !weeks.has(week(e.date)),
+          "Multiple FRD sessions week of " + week(e.date),
+        );
+        weeks.add(week(e.date));
+      }
+    }
+  }
+  check(
+    shape.every((e) => slots.has(e.date + "am")),
+    "Incomplete calendar",
+  );
+  let order = a
+    .filter((e) => e.kind === EDU)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((e) => e.id);
+  check(
+    ids.get(order[0])?.internalId !== "conference:BS-01",
+    "Select a different opening session",
+  );
+  const dates = (b) => b.ids.map((id) => placed.get(id)).filter(Boolean);
+  function adjacent(list, label) {
+    let ix = list.map((id) => order.indexOf(id)).filter((n) => n >= 0);
+    check(
+      !ix.length || Math.max(...ix) - Math.min(...ix) + 1 === ix.length,
+      "Interrupted " + label,
+    );
+  }
+  let done = new Set(),
+    active = new Set();
+  function visit(b) {
+    check(b?.ids && !active.has(b.id), "Circular or missing prerequisite");
+    if (done.has(b.id)) return;
+    active.add(b.id);
+    let p = b.preferences || {},
+      d = dates(b);
+    if (p.ordered !== false)
+      check(d.join() === d.slice().sort().join(), "Teaching order " + b.id);
+    d.sort();
+    if (p.gap)
+      check(
+        d.every((x, i) => !i || x <= add(d[i - 1], +p.gap)),
+        "Maximum gap " + b.id,
+      );
+    if (p.consecutive) adjacent(b.ids, b.id);
+    for (let id of p.prerequisites || []) {
+      let z = ids.get(id);
+      visit(z);
+      check(
+        z.year <= b.year &&
+          (!d.length || z.ids.every((i) => placed.get(i) < d[0])),
+        "Prerequisite " + id + " before " + b.id,
+      );
+    }
+    for (let id of p.linked || []) {
+      let z = ids.get(id);
+      check(
+        z?.preferences?.linked?.includes(b.id) && z.year === b.year,
+        "Broken link " + id,
+      );
+      adjacent([...b.ids, ...z.ids], b.id + " / " + id);
+    }
+    active.delete(b.id);
+    done.add(b.id);
+  }
+  c.blocks.forEach(visit);
+  for (let pair of c.mandatoryPairs || basePairs) {
+    let list = pair.flatMap((id) => {
+      check(ids.get(id)?.ids, "Missing linked block " + id);
+      return ids.get(id).ids;
+    });
+    adjacent(list, pair.join(" / "));
+    let d = list.map((i) => placed.get(i)).filter(Boolean);
+    check(d.join() === d.slice().sort().join(), "Linked order " + pair);
+  }
+  let missing = c.lectures.filter((l) => l.category !== LAB && !seen.has(l.id));
+  if (complete)
+    check(
+      !missing.length,
+      "Unscheduled " + missing.map((l) => l.id).join(", "),
+    );
+  return missing;
+}
+function optimize(state, y = state.start, exams = state.exams, reset = false) {
+  let s = structuredClone(state),
+    c = s.curriculum,
+    old = new Map(s.events.map((e) => [e.id, e]));
+  s.start = y;
+  s.exams = exams;
+  if (reset) s.exceptions = {};
+  let a = calendar(y, exams, c),
+    rank = new Map(SEED.template.map((e, i) => ["conference:" + e.id, i]));
+
+  if (!reset)
+    for (let e of state.events) {
+      if (e.kind === LAB) {
+        a.push(e);
+        continue;
+      }
+      let t = a.find((x) => x.date === e.date);
+      if (fixed(e) || ![EDU, "Open"].includes(e.kind)) Object.assign(t, e);
+      else if (s.exceptions?.[e.date]) Object.assign(t, empty(e));
+    }
+  for (let n of [1, 2]) {
+    let rows = a.filter((e) => e.year === n),
+      pool = c.lectures.filter(
+        (l) =>
+          (l.year === n || (!l.year && (old.get(l.id)?.year || 1) === n)) &&
+          l.category !== LAB &&
+          !rows.some((e) => fixed(e) && e.id === l.id),
+      );
+    let priority = (l) => rank.get(l.internalId) ?? 999;
+    pool.sort((a, b) => priority(a) - priority(b));
+    // Topological ordering, using the approved teaching date as the tie-breaker.
+    let dependencies = new Map(),
+      blocks = new Map(c.blocks.map((b) => [b.id, b]));
+    for (let b of c.blocks) {
+      let prefs = b.preferences || {};
+      b.ids.forEach((id, i) =>
+        dependencies.set(id, [
+          ...(prefs.ordered === false ? [] : b.ids.slice(0, i)),
+          ...(prefs.prerequisites || []).flatMap((k) => blocks.get(k).ids),
+        ]),
+      );
+    }
+    for (let [first, second] of c.mandatoryPairs || basePairs)
+      for (let id of blocks.get(second).ids)
+        dependencies.get(id).push(...blocks.get(first).ids);
+    let pending = new Set(pool.map((l) => l.id)),
+      sorted = [];
+    while (pending.size) {
+      let l = pool.find(
+        (l) =>
+          pending.has(l.id) &&
+          !(dependencies.get(l.id) || []).some((id) => pending.has(id)),
+      );
+      check(l, "Unsatisfiable dependency order");
+      pending.delete(l.id);
+      sorted.push(l);
+    }
+    pool = sorted;
+    let reviews = pool.filter((l) => l.format === "OR"),
+      queue = pool.filter((l) => l.format !== "OR");
+    let weeks = new Set(
+      rows
+        .filter((e) => fixed(e) && e.format === "FRD")
+        .map((e) => week(e.date)),
+    );
+    for (let e of rows) {
+      if (fixed(e) || !["Open", EDU, "Review"].includes(e.kind)) continue;
+      let review = e.kind === "Review" || e.format === "OR";
+      let index = 0;
+      if (!review && queue[0]?.format === "FRD" && weeks.has(week(e.date))) {
+        index = queue.findIndex((l) => !l.block && l.format !== "FRD");
+        if (index < 0)
+          index = queue.findIndex(
+            (l, j) =>
+              l.format !== "FRD" &&
+              !queue.slice(0, j).some((x) => x.block === l.block) &&
+              !(c.mandatoryPairs || basePairs).flat().includes(l.block),
+          );
+      }
+      let l = review
+        ? reviews.shift()
+        : index < 0
+          ? null
+          : queue.splice(index, 1)[0];
+      if (!l) {
+        Object.assign(e, empty(e));
+        continue;
+      }
+      let prev = reset ? null : old.get(l.id);
+      Object.assign(e, {
+        id: l.id,
+        title: l.title,
+        kind: EDU,
+        format: l.format,
+        presenter: prev?.presenter || "",
+        note: prev?.note || "",
+        conferenceInternalId: l.internalId,
+      });
+      if (l.format === "FRD") weeks.add(week(e.date));
+    }
+  }
+  s.events = a.sort((a, b) => a.date.localeCompare(b.date));
+  validate(s, true);
+  return s;
+}
+function makeICS(s, revision) {
+  let out = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//WSU//Orthopaedics//EN",
+    "CALSCALE:GREGORIAN",
+  ];
+  function clean(v) {
+    return String(v || "")
+      .replaceAll("\\", "\\\\")
+      .replace(/\r\n?|\n/g, "\\n")
+      .replace(/[,;]/g, (m) => "\\" + m);
+  }
+  function fold(line) {
+    let result = "",
+      n = 0;
+    for (let c of line) {
+      let size = new TextEncoder().encode(c).length;
+      if (n + size > 75) {
+        result += "\r\n ";
+        n = 1;
+      }
+      result += c;
+      n += size;
+    }
+    return result;
+  }
+  let stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  for (let e of s.events) {
+    if (["No conference", "Reserve", "Open", LAB].includes(e.kind)) continue;
+    let d = e.date.replaceAll("-", ""),
+      y = +d.slice(0, 4);
+    let hour = e.date >= nth(y, 3, 0, 2) && e.date < nth(y, 11, 0, 1) ? 10 : 11;
+    out.push(
+      "BEGIN:VEVENT",
+      "UID:" +
+        clean(s.start + "-" + (e.conferenceInternalId || e.id)) +
+        "@wsu-ortho",
+      "DTSTAMP:" + stamp,
+      "SEQUENCE:" + revision,
+      "DTSTART:" + d + "T" + hour + "4500Z",
+      "DTEND:" + d + "T" + (hour + 1) + (day(e.date) === 3 ? "4500Z" : "3000Z"),
+      "SUMMARY:" +
+        clean(
+          e.kind === "Specialty radiology" ? "Radiology · " + e.title : e.title,
+        ),
+      "DESCRIPTION:" +
+        clean(
+          [e.kind === EDU ? e.id : "", e.presenter, e.note]
+            .filter(Boolean)
+            .join("\n"),
+        ),
+      "END:VEVENT",
+    );
+  }
+  return [...out, "END:VCALENDAR", ""].map(fold).join("\r\n");
+}

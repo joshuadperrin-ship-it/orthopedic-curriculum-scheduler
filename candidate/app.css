@@ -1,0 +1,71 @@
+#planner {
+  padding: 16px;
+  margin: 12px 0;
+}
+#planner .grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#planner .slot {
+  background: #f2f5f2;
+  padding: 7px;
+  border-radius: 7px;
+  min-height: 90px;
+  overflow-wrap: anywhere;
+}
+#planner .slot.over {
+  outline: 3px dashed var(--green);
+}
+#planner .slot button {
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  border: 0;
+  border-left: 4px solid #a5b2a9;
+  background: white;
+  margin: 5px 0;
+  padding: 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#planner .slot .teach {
+  border-color: var(--green);
+  cursor: grab;
+}
+#planner .slot .held {
+  border-color: #bb902e;
+  background: #fff9ed;
+}
+#planner .slot button:hover {
+  background: #e0efe6;
+}
+#planner .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+#planner small {
+  display: block;
+  color: #52685c;
+}
+#planner .slot b {
+  font-size: 12px;
+}
+#planner select {
+  max-width: 100%;
+}
+@media (max-width: 680px) {
+  #planner .grid {
+    display: block;
+  }
+  #planner .slot {
+    min-height: 0;
+    margin: 5px 0;
+  }
+  #planner .heading {
+    display: none;
+  }
+}
