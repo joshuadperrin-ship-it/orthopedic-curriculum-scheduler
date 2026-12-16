@@ -237,4 +237,30 @@ test('Locked vacancy returns actionable capacity error',()=>{
  x.events.find(e=>e.kind==='Open').locked=true;
  assert.throws(()=>fillGaps(x),/Release a reserve/);
 });
+test("Subscription refresh updates two events in place and restores the original dates",()=>{
+  function parse(state,revision){
+    validate(state,true);
+    const records=new Map();
+    const feed=makeICS(state,revision).replaceAll("\r\n ","");
+    for(const block of feed.split("BEGIN:VEVENT\r\n").slice(1)){
+      const field=name=>block.match(new RegExp("^"+name+":(.*)$","m"))[1];
+      const uid=field("UID");
+      assert.equal(field("SEQUENCE"),String(revision));
+      assert.ok(!records.has(uid));
+      records.set(uid,[field("DTSTART"),field("DTEND"),field("SUMMARY")]);
+    }
+    assert.equal(records.size,343);
+    return records;
+  }
+  const before=parse(s,1);
+  const changed=apply(clone(s),{type:"move",id:"PD-05",date:"2027-08-04",swap:true});
+  const after=parse(changed,2);
+  assert.deepEqual([...after.keys()].sort(),[...before.keys()].sort());
+  const changes=[...after].filter(([uid,row])=>row[0]!==before.get(uid)[0]);
+  assert.equal(changes.length,2);
+  for(const [uid,row] of after)assert.equal(row[2],before.get(uid)[2]);
+  assert.deepEqual(after.get("2027-conference:PD-05@wsu-ortho").slice(0,2),["20270804T104500Z","20270804T114500Z"]);
+  const restored=apply(clone(changed),{type:"move",id:"PD-05",date:"2027-08-03",swap:true});
+  assert.deepEqual(parse(restored,3),before);
+});
 console.log(count,"test groups passed");
