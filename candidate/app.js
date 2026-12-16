@@ -6,13 +6,25 @@ let role = offline ? "local" : "guest",
   undoStack = [],
   account = "";
 const clone = structuredClone;
+function showLogin(){
+  navigate("admin");
+  $("email").focus();
+  $("email").scrollIntoView({block:"center"});
+}
 function status() {
+  const guest=role==="guest";
+  $("schedulerLogin").hidden=!guest;
+  document.querySelector('[onclick="storeDraft()"]').hidden=guest||role==="viewer";
+  document.querySelector('[onclick="historyPanel()"]').hidden=guest;
+  if(guest){
+    $("statusLine").textContent="Preview only · Sign in to load your saved schedule";
+    return;
+  }
   $("statusLine").textContent =
     (offline
       ? "Offline · browser storage"
       : account + " · " + role + " · staging") +
-    "  /  revision " +
-    rev +
+    (rev ? "  /  revision " + rev : "  /  No saved draft yet") +
     (changed ? " · Unsaved changes" : "");
 }
 function dirty() {
@@ -146,6 +158,8 @@ async function startApp() {
     ? JSON.parse(localStorage.getItem(key) || "{}")
     : await request("state");
   if (!offline) {
+    check(["guest","admin","viewer","editor"].includes(v?.role),"Unknown account status");
+    check(v.role==="guest" || (Number.isInteger(v.rev) && v.rev>=0 && Boolean(v.state)===(v.rev>0)), "Saved schedule response was incomplete. Reload to retry.");
     role = v.role;
     account = v.name || "Signed out";
   }
@@ -183,6 +197,16 @@ async function startApp() {
     "afterbegin",
     '<button onclick="ics()">Download ICS</button><button onclick="ics(true)">Private ICS with notes</button><button onclick="exportIt()">Schedule CSV</button><button onclick="historyPanel()">Restore backup</button>',
   );
+  if (role==="guest") {
+    $("team").textContent="Use your staging email and password below. Opening the private site with ChatGPT is a separate step.";
+    $("team").after($("email").parentElement);
+    $("email").autocomplete="username";
+    $("password").autocomplete="current-password";
+    $("password").onkeydown=e=>{if(e.key==="Enter")login()};
+    for(const button of $("email").parentElement.querySelectorAll("button")){
+      button.hidden=button.textContent.trim()!=="Sign in";
+    }
+  }
   $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
 }

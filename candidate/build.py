@@ -1,5 +1,6 @@
 from pathlib import Path
 s=Path('../preview.html').read_text()
+s=s.replace('<html><head>','<html lang="en"><head><meta charset="utf-8"><title>Wright State Orthopaedics | Staging</title>',1)
 def between(a,b,repl):
  global s
  i=s.index(a);s=s[:i]+repl+s[s.index(b,i):]
@@ -10,7 +11,7 @@ between('function backup()','function accept(','')
 
 s='\n'.join(l for l in s.split('\n') if not l.startswith(('function temporaryCommit(','async function saveLibrary(')))
 s=s.replace("navigate(token?'home':'admin');\nrefresh();",'</script><script src="rules.js"></script><script src="app.js">')
-between('Release 3 — integrated','</div><header','<span id="statusLine">Wright State · Isolated staging</span> <button onclick="storeDraft()">Save draft</button> <button onclick="historyPanel()">Recovery</button>')
+between('Release 3 — integrated','</div><header','<span id="statusLine">Loading scheduler…</span> <button hidden id="schedulerLogin" onclick="showLogin()">Sign in to scheduler</button> <button onclick="storeDraft()">Save draft</button> <button onclick="historyPanel()">Recovery</button>')
 s=s.replace('Rule editing is planned for Phase 6. Existing scheduling engine remains unchanged.','Monday fracture conference runs on the first, third and fifth Mondays. Other Mondays alternate teaching and radiology. M&amp;M precedes the third Thursday meeting where the pair fits. Breaks take priority except July 14. Block preferences are editable in Blocks. Protected assignments must be reopened and unlocked before moving.').replace('No changes saved.','Draft workspace.').replace('Calendar editing remains disabled in this preview.','Use Calendar to adjust dates.').replace('Temporary changes only.','Save draft to keep edits.').replace('Session-only','Draft').replace('temporary ','draft ').replace('Temporary preview only.','Save draft to persist.').replace('temporarily?', 'in draft?')
 s=s.replace('specialtyViews();d.close()}}','specialtyViews();dirty();d.close()}}').replace("value}d.close()}}","value}dirty();d.close()}}")
 s=s.replace('<h1>Calendar and scheduling</h1>','<h1>Calendar and scheduling</h1><section id="planner"></section>').replace('<h1>Administration</h1>','<h1>Administration</h1><section id="team"></section>').replace('</head>','<link rel="stylesheet" href="app.css"></head>',1)
