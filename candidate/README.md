@@ -100,3 +100,7 @@ Calendar → Agenda view shows scheduled events for the selected month, includin
 For migration rehearsal use Node 24 and @electric-sql/pglite 0.6.3 as in the handoff test. Run node rehearse.cjs for the repository fixture or node rehearse.cjs /secure/path/backup.json with an authorized export containing both events and curriculum. Run node readiness.cjs /secure/path/backup.json --strict separately for policy warnings.
 
 The rehearsal loads a synthetic legacy schema in memory, checks transaction rollback, applies the additive staging migration, imports and compares the complete normalized draft, simulates a subscription and checks the original row and marker function. Nothing connects to a live database. It cannot verify production Auth, existing RPC definitions, provider configuration, real user permissions, or continuity of subscription URLs. Keep real exports outside source control.
+
+## Teaching text preservation
+
+The HTML build isolates the structured teaching data before modifying any interface text. The regression suite compares every embedded teaching field with the original Release 3 preview. The staging correction on December 16 preserves revision 1 and the subscription. Revision 2 restores the original wording of eight topic and literature fields across TR-20, TR-28, AR-24, SM-16, H-09 and FA-12. The zero UUID is reserved for this maintenance entry. The historical author display may label it as a former member.

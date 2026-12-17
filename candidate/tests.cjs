@@ -344,4 +344,18 @@ test("Compare detects roster, block and teaching content changes",()=>{
  x.curriculum.lectures[0].detail="New details";
  assert.deepEqual(draftDiff(s,x).map(c=>c.group),["Curriculum","Blocks","Settings"]);
 });
+test("All embedded teaching fields are identical to the approved source",()=>{
+  const read=name=>require("node:fs").readFileSync(__dirname+"/"+name,"utf8");
+  function payload(s){
+    const row=s.split("\n").find(line=>line.startsWith("const phase2Fields="));
+    assert.ok(row,"Missing curriculum source");
+    return JSON.parse(row.slice(row.indexOf("{"),-1));
+  }
+  const approved=payload(read("../preview.html"));
+  const built=payload(read("index.html"));
+  assert.deepEqual(built,approved);
+  assert.match(built["TR-28"].topics,/temporary stabilization/);
+  assert.match(built["H-09"].topics,/temporary fixation/);
+  assert.match(built["AR-24"].literature,/Contemporary Causes/);
+});
 console.log(count,"test groups passed");

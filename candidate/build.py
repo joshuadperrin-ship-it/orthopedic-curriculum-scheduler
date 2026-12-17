@@ -1,6 +1,13 @@
 from pathlib import Path
 s=Path('../preview.html').read_text()
 s=s.replace('<html><head>','<html lang="en"><head><meta charset="utf-8"><title>Wright State Orthopaedics | Staging</title>',1)
+# Isolate the embedded source before applying any interface transformations.
+prefix,sep,tail=s.partition('const phase2Fields=')
+if not sep or not tail.startswith('{'): raise RuntimeError('Missing Release 3 teaching source')
+payload,nl,rest=tail.partition('\n')
+marker='__WSU_EMBEDDED_TEACHING_JSON__'
+if not nl or marker in s: raise RuntimeError('Unexpected source layout')
+s=prefix+sep+marker+nl+rest
 def between(a,b,repl):
  global s
  i=s.index(a);s=s[:i]+repl+s[s.index(b,i):]
@@ -19,6 +26,8 @@ s=s.replace('onclick="init()"','onclick="roll()"').replace('Recurring only','Gen
 s=s.replace("String(x??'').replaceAll",'''String(x??'').replace(/^([=+@-])/,"'$1").replaceAll''')
 s=s.replace('accept(v)}catch(err){snapshot(previous);','temporaryCommit(v.state)}catch(err){snapshot(previous);').replace('Temporary conference changes saved in this tab only','Conference updated in draft')
 s=s.replace("Session only.","Save draft to keep changes.").replace("Preferences do not move calendar dates; enforcement is planned for Phase 6.","Changes must be compatible with the current calendar. Unschedule conflicting sessions first.").replace("Scheduling enforcement is addressed in Phase 6.","Check the calendar for current assignments.").replace("Draft sandbox. Reload discards changes.","Save draft to keep changes.").replace("Reload discards changes.","Reload discards unsaved edits.").replace("Refresh restores the shared schedule.","Refresh discards unsaved edits.")
+if s.count(marker)!=1: raise RuntimeError('Teaching source marker missing or duplicated')
+s=s.replace(marker,payload)
 Path('identity.cjs').write_text(s[s.index('(function(root){'):s.index("})(typeof globalThis")]+ "})(globalThis);")
 s=s.replace('<script src="rules.js">','<script src="pages.js"></script><script src="rules.js">')
 Path('index.html').write_text(s.replace('<script src="pages.js">','<script src="staging-config.js"></script><script src="pages.js">'))
