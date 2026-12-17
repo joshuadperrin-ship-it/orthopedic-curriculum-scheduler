@@ -6,6 +6,23 @@ let role = offline ? "local" : "guest",
   undoStack = [],
   account = "";
 const clone = structuredClone;
+let savedDraft=null,saving=false,agendaMode=false,editNumber=0;
+function reviewDraft(from,to,title,applyLabel,applyFn){
+ const lines=draftDiff(from,to);
+ const groups=[...new Set(lines.map(l=>l.group))];
+ const dialog=modal(title,'<p>'+ (lines.length ? "Review the differences below. Changes affect the draft only." : "No differences found.")+'</p>'+
+ groups.map(g=>{const section=lines.filter(l=>l.group===g);return '<details open class="changeList"><summary>'+esc(g)+' · '+section.length+'</summary>'+section.map(l=>'<p><b>'+esc(l.label)+'</b><br>'+l.changes.map(esc).join('<br>')+'</p>').join('')+'</details>'}).join(''));
+ if(applyFn&&lines.length){
+  const b=document.createElement("button");b.textContent=applyLabel;b.className="primary";
+  const version=editNumber;
+  b.onclick=()=>attempt(()=>{check(version===editNumber,"The draft changed. Review again.");applyFn();dialog.close()});
+  dialog.append(b);
+ }
+}
+function reviewUnsaved(){
+ if(!savedDraft)return;
+ reviewDraft(savedDraft,integrationBackup().schedule,"Changes since "+(rev?"revision "+rev:"opening the template"),"Save draft",storeDraft);
+}
 function showLogin(){
   navigate("admin");
   $("email").focus();
@@ -14,6 +31,11 @@ function showLogin(){
 function status() {
   const guest=role==="guest";
   $("schedulerLogin").hidden=!guest;
+  const save=document.querySelector('[onclick="storeDraft()"]');
+  save.disabled=saving;
+  save.textContent=saving?"Saving…":"Save draft";
+  if($("checkChanges"))$("checkChanges").hidden=!changed||guest;
+  $("statusLine").setAttribute("role","status");
   document.querySelector('[onclick="storeDraft()"]').hidden=guest||role==="viewer";
   document.querySelector('[onclick="historyPanel()"]').hidden=guest;
   if(guest){
@@ -28,6 +50,7 @@ function status() {
     (changed ? " · Unsaved changes" : "");
 }
 function dirty() {
+  editNumber++;
   changed = true;
   status();
 }
@@ -170,6 +193,7 @@ async function startApp() {
     revision: 0,
   }).state;
   loadState(v.state || phase2Merge(initial).s);
+  savedDraft=integrationBackup().schedule;
   $("team").innerHTML = offline
     ? "Offline copy · Download a backup before switching browsers. Shared permissions and publishing require the staging server."
     : "<b>" +
@@ -215,6 +239,10 @@ async function startApp() {
 function storeDraft() {
   return attempt(async () => {
     editor();
+    if(saving)return;
+    saving=true;status();
+    const version=editNumber;
+    try {
     let source = data.state;
     let s = integrationBackup().schedule;
     validate(s);
@@ -242,8 +270,9 @@ function storeDraft() {
     }
     rev = s.revision;
     data.state.revision = rev;
-    changed = source !== data.state;
-    status();
+    savedDraft=clone(s);
+    changed = source !== data.state || editNumber!==version;
+    }finally{saving=false;status()}
   });
 }
 function login() {
@@ -257,6 +286,8 @@ function login() {
 }
 function logout() {
   attempt(async () => {
+    check(!saving,"A save is still in progress.");
+    if(changed&&!confirm("Discard unsaved changes and sign out? Cancel to save or download a backup first."))return;
     await request("logout", {});
     changed = false;
     location.reload();
@@ -330,11 +361,12 @@ function historyPanel() {
       let row = Array.isArray(v) && v.length === 1 ? v[0] : v;
       let s = row.schedule || row.draft || row;
       check(s.curriculum && s.events, "Missing curriculum or schedule");
-      if (confirm("Load " + s.start + " cycle into draft?")) {
-        temporaryCommit(s, true);
-        d.close();
-        navigate("schedule");
-      }
+      const migrated=IdentityMigration.migrate({curriculum:s.curriculum,schedule:s});
+      const next=migrated.schedule;next.curriculum=migrated.curriculum;
+      validate(next);
+      reviewDraft(integrationBackup().schedule,next,"Review recovery · "+next.start+"–"+(next.start+2),"Restore into draft",()=>{
+        temporaryCommit(next,true);d.close();navigate("schedule");
+      });
     }
     d.querySelector("input").onchange = (e) =>
       attempt(async () => restore(JSON.parse(await e.target.files[0].text())));
@@ -436,10 +468,25 @@ function drawMonth() {
     " unassigned · " +
     a.filter(fixed).length +
     ' protected · Eastern time</p><p>Auto-schedule fills gaps first. Rebuild can move unlocked sessions. Review every change before applying it.</p><div class="grid"></div>';
-  let grid = panel.querySelector(".grid");
+  const bar=panel.querySelector(".bar");
+  const toggle=document.createElement("button");
+  toggle.textContent=agendaMode?"Month view":"Agenda view";
+  toggle.onclick=()=>{agendaMode=!agendaMode;drawMonth()};
+  $("nextMonth").after(toggle);
+  const checkButton=document.createElement("button");checkButton.id="checkChanges";
+  checkButton.textContent="Review changes";checkButton.hidden=!changed||role==="guest";
+  checkButton.onclick=reviewUnsaved;bar.append(checkButton);
+  const grid=panel.querySelector(".grid");
+  const visible=a.filter(x=>x.date.startsWith(month)&&!["No conference","Reserve","Open"].includes(x.kind));
+  grid.classList.toggle("agenda",agendaMode);
+  const caption=document.createElement("div");caption.className="monthCaption";
+  caption.textContent="Academic year "+(s.start+yearOf(month+"-01",s.start)-1)+"–"+(s.start+yearOf(month+"-01",s.start))+" · "+visible.length+" events this month";
+  grid.before(caption);
+  if(agendaMode&&!visible.length)grid.textContent="No scheduled events this month.";
   for (let name of ["Monday", "Tuesday", "Wednesday", "Thursday"])
     grid.insertAdjacentHTML("beforeend", '<b class="heading">' + name + "</b>");
   for (let e of a.filter((x) => x.date.startsWith(month) && x.kind !== LAB)) {
+    if(agendaMode&&!visible.some(x=>x.date===e.date))continue;
     let box = document.createElement("div");
     box.className = "slot";
     box.style.gridColumn = day(e.date);
@@ -457,6 +504,7 @@ function drawMonth() {
       e,
       ...a.filter((z) => z.date === e.date && z.kind === LAB),
     ]) {
+      if(agendaMode&&!visible.includes(x))continue;
       let b = document.createElement("button");
       b.className = fixed(x) ? "held" : x.kind === EDU ? "teach" : "";
       b.draggable = x.kind === EDU && !fixed(x) && x.format !== "OR";
@@ -471,6 +519,11 @@ function drawMonth() {
         "<small>" +
         esc(x.presenter) +
         "</small>";
+      if(agendaMode){
+        const time=document.createElement("small");
+        time.textContent=x.kind===LAB?"Afternoon · Time TBD":day(x.date)===3?"6:45–7:45 AM ET":"6:45–7:30 AM ET";
+        b.prepend(time);
+      }
       b.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", x.id);
       b.onclick = () => sessionPanel(x);
       box.append(b);
@@ -668,7 +721,7 @@ function ics(includeNotes=false) {
 }
 function publish() {
   attempt(async () => {
-    check(!changed && rev, "Save the draft first");
+    check(!saving && !changed && rev, "Finish saving the draft first");
     validate(data.state, true);
     const count = data.state.events.filter(e=>!["No conference","Reserve","Open",LAB].includes(e.kind)).length;
     if (confirm("Publish " + count + " events from staging revision " + rev + "?\n\nAnyone with the subscription link can see titles, times, conference IDs and presenters. Internal notes and undated lab times are excluded.")) {

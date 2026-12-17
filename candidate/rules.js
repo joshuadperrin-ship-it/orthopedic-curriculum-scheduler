@@ -623,3 +623,42 @@ function assignChiefs(state,year,names,rebalance=false){
  validate(s);
  return s;
 }
+
+// Compare stable identities so renumbering is an edit, not deletion plus insertion.
+function draftDiff(from,to) {
+  const lines=[];
+  function canonical(x) {
+    if(Array.isArray(x))return x.map(canonical);
+    if(x&&typeof x==="object")return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));
+    return x;
+  }
+  const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+  const compare=(group,prev,next,identity)=>{
+    const a=new Map(prev.map(e=>[identity(e),e])),b=new Map(next.map(e=>[identity(e),e]));
+    for(const key of new Set([...a.keys(),...b.keys()])){
+      const old=a.get(key),now=b.get(key);
+      if(same(old,now))continue;
+      const e=now||old;
+      const changes=[];
+      if(!old||!now)changes.push((now?"Added":"Removed")+(e.date?" "+e.date:""));
+      else for(const field of new Set([...Object.keys(old),...Object.keys(now)])){
+        if(same(old[field],now[field]))continue;
+        if(["date","presenter","id","status","locked","format","year","kind","title","name"].includes(field))
+          changes.push(field+" · "+(old[field]??"—")+" → "+(now[field]??"—"));
+        else changes.push(field+" changed");
+      }
+      lines.push({group,label:e.id+" · "+(e.title||e.name||""),changes});
+    }
+  };
+  compare("Calendar",from.events,to.events,e=>e.conferenceInternalId||e.id);
+  for(const field of ["lectures","blocks"]){
+    const a=from.curriculum[field],b=to.curriculum[field];
+    compare(field==="blocks"?"Blocks":"Curriculum",a,b,e=>e.internalId||e.id);
+    if(!same(a.map(e=>e.internalId),b.map(e=>e.internalId)))lines.push({group:"Inventory",label:field,changes:["Order or membership changed"]});
+  }
+  for(const [a,b,exclude] of [[from,to,["events","revision","curriculum"]],[from.curriculum,to.curriculum,["blocks","lectures"]]]){
+    for(const k of new Set([...Object.keys(a),...Object.keys(b)])) if(!exclude.includes(k)&&!same(a[k],b[k]))
+      lines.push({group:"Settings",label:k,changes:["Updated"]});
+  }
+  return lines;
+}

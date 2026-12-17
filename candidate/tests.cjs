@@ -323,4 +323,25 @@ test("Annual settings survive JSON recovery and clear on rollover",()=>{
  assert.deepEqual(rolled.reviewWindows,[25,28]);
  assert.ok(gr(rolled).every(e=>!e.presenter));
 });
+const {draftDiff}=require('./shared.cjs');
+test("Compare ignores revision numbers and PostgreSQL key order",()=>{
+ const x=clone(s);x.revision=10;
+ x.events=x.events.map(e=>Object.fromEntries(Object.entries(e).reverse()));
+ assert.deepEqual(draftDiff(s,x),[]);
+});
+test("Compare lists moved sessions and presenter edits by permanent ID",()=>{
+ const x=apply(clone(s),{type:"move",id:"PD-05",date:"2027-08-04",swap:true});
+ item(x,"PD-05").presenter="Presenter";
+ const changes=draftDiff(s,x);
+ assert.equal(changes.length,2);
+ assert.equal(changes.filter(c=>c.changes.some(f=>f.startsWith("presenter"))).length,1);
+ assert.ok(changes.every(c=>c.changes.some(f=>f.startsWith("date"))));
+});
+test("Compare detects roster, block and teaching content changes",()=>{
+ const x=clone(s);
+ x.chiefs={1:["A","B","C","D"]};
+ x.curriculum.blocks[0].name="Updated block";
+ x.curriculum.lectures[0].detail="New details";
+ assert.deepEqual(draftDiff(s,x).map(c=>c.group),["Curriculum","Blocks","Settings"]);
+});
 console.log(count,"test groups passed");

@@ -75,6 +75,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as w:
   assert p.evaluate('data.state.start')==2029,errors
   save(p,4)
   p.click('button:text-is("Recovery")');p.click('[data-rev="1"]')
+  p.click('button:text-is("Restore into draft")')
   p.wait_for_timeout(300);assert p.evaluate('data.state.start')==2027,errors
   print('Restart, rollover, restore passed')
   p=page((root/'../../Wright-State-Staging.html').resolve().as_uri())

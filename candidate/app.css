@@ -77,3 +77,13 @@
 .annual textarea{display:block;width:100%;margin:.5rem 0;padding:.65rem;font:inherit;box-sizing:border-box;border:1px solid #adc5b4;border-radius:6px}
 .annualResult:not(:empty){border-left:5px solid #caa151;background:#fffcf3;overflow-wrap:anywhere}
 .annual input[type=number]{width:5em}
+.monthCaption{font-size:14px;color:var(--deep);font-weight:650;margin:14px 0 10px}
+#planner .grid.agenda{display:block}
+#planner .agenda .heading{display:none}
+#planner .agenda .slot{display:grid;grid-template-columns:minmax(85px,15%) 1fr;align-items:center;gap:4px 10px;min-height:0;margin:6px 0;padding:4px 10px}
+#planner .agenda .slot button{grid-column:2}
+#planner .agenda button small:first-child{font-weight:650;color:var(--deep)}
+#checkChanges{background:#fff6e2;border-color:#caa151}
+.changeList{margin:10px 0;border:1px solid #c8ddd0;border-radius:8px;overflow-wrap:anywhere;padding:10px}
+.changeList summary{cursor:pointer;color:var(--deep);font-weight:700}
+.changeList p{border-top:1px solid #e1ece4;padding-top:8px}

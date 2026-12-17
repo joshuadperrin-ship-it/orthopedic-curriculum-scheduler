@@ -1,0 +1,51 @@
+PASS Baseline integrity
+PASS Duplicate conference
+PASS Missing date
+PASS Wrong year
+PASS Double booked
+PASS Friday
+PASS July break
+PASS Unpaired resident meeting
+PASS Radiology reassignment
+PASS Missing research date
+PASS OITE protected
+PASS Duplicate identity
+PASS Maximum gap
+PASS Consecutive sessions
+PASS Prerequisite
+PASS Invalid lab linkage
+PASS Mandatory pairs
+PASS Block order
+PASS Completed and locked placements
+PASS Remove and refill
+PASS Afternoon lab coexistence
+PASS FRD conflict
+PASS ICS encoding and Eastern times
+PASS Internal notes stay private and moves retain event identity
+PASS Future cycles 2028–2090
+PASS Staged migration, readback and refusal to overwrite
+PASS Manual swaps survive refill and a second run
+PASS Three-way repair resolves FRD collision without altering source
+PASS Protected sources and destinations cannot be rotated
+PASS Locked vacancy returns actionable capacity error
+PASS Subscription refresh updates two events in place and restores the original dates
+PASS Five annual workshops retained and required for complete cycles
+PASS Four chiefs balanced across embedded and independent rounds
+PASS Five chiefs get two each
+PASS Manual names protected by default and locked names always retained
+PASS Reject duplicate and infeasible rosters
+PASS OITE minimum window warning and no silent widening
+PASS Six sessions fit within 14 days when available
+PASS OITE cannot move protected dates
+PASS Annual settings survive JSON recovery and clear on rollover
+PASS Compare ignores revision numbers and PostgreSQL key order
+PASS Compare lists moved sessions and presenter edits by permanent ID
+PASS Compare detects roster, block and teaching content changes
+43 test groups passed
+PASS rollback before commit and unchanged legacy state
+PASS all migrated fields and 417 dates round-tripped
+PASS 343 events in disposable subscription and legacy readback
+Source: repository fixture • 6 readiness warnings
+PASS: transfer, self-demotion prevention, editor/viewer limits, account and link revocation
+PASS: editor save, stale-save rejection, feed isolation and exact revision recovery
+PASS: new annual assignments, OITE overrides and dates persisted without publishing
