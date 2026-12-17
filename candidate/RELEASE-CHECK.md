@@ -4,8 +4,8 @@ The current decision is to retain staging. The production site, database and sub
 
 ## Curriculum findings
 
-- Five physical examination workshops are scheduled each year. The six-session target remains unresolved after the general trauma workshop was removed. Keep that workshop excluded. If six remain required, select an additional topic before consuming a reserve.
-- The 2027 review sessions run October 13–28 and the 2028 sessions October 11–26. Each covers 16 calendar dates inclusive. A strict 14-day limit conflicts with the current placement. The generator presently considers 21 days. Obtain local exam dates before revising. Keep the review dates provisional.
+- Five physical examination workshops are scheduled each year. The approved annual target is five. This check passes.
+- The 2027 review sessions run October 13–28 and the 2028 sessions October 11–26. Each covers 16 calendar dates inclusive. A strict 14-day limit conflicts with the current placement. Annual planning now starts at 14 days and allows a separate explicit window for each exam. Obtain local exam dates before revising. Keep the review dates provisional.
 - Ten grand rounds each year are unassigned. Include the embedded clinical sessions when allocating two to three per chief. Verify against the actual roster.
 - December 21, 2028 and June 21, 2029 are third Thursdays during breaks. Both linked meetings are omitted in each case. July 14, 2027 is the approved exception.
 - Each year has nine reserves and 109 teaching dates. Confirm the reserve allocation before changing teaching capacity.

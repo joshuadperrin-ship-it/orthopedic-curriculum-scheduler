@@ -71,3 +71,9 @@
 }
 .results button{display:block;text-align:left;width:100%;white-space:normal;margin:5px 0}
 .results{max-height:55vh;overflow:auto;padding:6px}
+.annual section,.annual details,.annualResult:not(:empty){padding:14px;margin-top:12px;border:1px solid #cfded4;border-radius:10px;background:#f6faf7}
+.annual summary,.annual h3{color:#024d2b;font-weight:700;margin:0}
+.annual summary{cursor:pointer}
+.annual textarea{display:block;width:100%;margin:.5rem 0;padding:.65rem;font:inherit;box-sizing:border-box;border:1px solid #adc5b4;border-radius:6px}
+.annualResult:not(:empty){border-left:5px solid #caa151;background:#fffcf3;overflow-wrap:anywhere}
+.annual input[type=number]{width:5em}

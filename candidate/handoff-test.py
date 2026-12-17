@@ -5,7 +5,9 @@ data=json.loads(subprocess.check_output(['node','-e',"""
 const {inspect,seed}=require('./readiness.cjs'),{makeICS}=require('./shared.cjs');
 const {state,report}=inspect(seed());
 if(report.errors.length)throw Error(report.errors.join());
-console.log(JSON.stringify({state,ics:makeICS(state,1)}))
+const {assignChiefs,planReviews}=require('./shared.cjs');
+let annual=assignChiefs(planReviews(state,1,'2027-10-15',14),1,['Alpha','Bravo','Charlie','Delta']);
+console.log(JSON.stringify({state,annual,ics:makeICS(state,1)}))
 """]))
 db=subprocess.Popen(['node','sql-test.cjs'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 def rpc(user,op,**payload):
@@ -52,6 +54,12 @@ try:
     assert [x['rev'] for x in rpc(4,'history')]==[3,2,1]
     assert feed(newkey)['ics']==data['ics']
     print('PASS: editor save, stale-save rejection, feed isolation and exact revision recovery')
+    assert rpc(4,'save',rev=3,state=data['annual'])=={'rev':4}
+    annual=rpc(4,'state')['state']
+    for field in ('chiefs','reviewPlans','events'):
+        assert annual[field]==data['annual'][field]
+    assert feed(newkey)['ics']==data['ics']
+    print('PASS: new annual assignments, OITE overrides and dates persisted without publishing')
 finally:
     db.stdin.close()
     db.wait(timeout=20)

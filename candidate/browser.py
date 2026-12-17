@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as w:
   proc.terminate();proc.wait();proc=launch()
   p=page();login(p,'chief');assert p.evaluate('rev')==3
   p.click('#planner button:text-is("Cycle & team")')
-  p.fill('#o1','2029-11-03');p.fill('#o2','2030-11-02');p.click('button:text-is("Build new cycle")')
+  p.fill('#window1','21');p.fill('#window2','21');p.fill('#o1','2029-11-03');p.fill('#o2','2030-11-02');p.click('button:text-is("Build new cycle")')
   assert p.evaluate('data.state.start')==2029,errors
   save(p,4)
   p.click('button:text-is("Recovery")');p.click('[data-rev="1"]')

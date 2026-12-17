@@ -263,4 +263,64 @@ test("Subscription refresh updates two events in place and restores the original
   const restored=apply(clone(changed),{type:"move",id:"PD-05",date:"2027-08-03",swap:true});
   assert.deepEqual(parse(restored,3),before);
 });
+const {planReviews,assignChiefs}=require("./shared.cjs");
+const roster=["Alpha","Bravo","Charlie","Delta"];
+function gr(state,year=1){return state.events.filter(e=>e.year===year&&e.format==="GR")}
+test("Five annual workshops retained and required for complete cycles",()=>{
+  for(const year of [1,2])assert.equal(s.events.filter(e=>e.year===year&&e.format==="PE").length,5);
+  const x=clone(s);item(x,"SE-01").format="DL";x.curriculum.lectures.find(l=>l.id==="SE-01").format="DL";
+  assert.throws(()=>validate(x,true),/five physical/);
+});
+test("Four chiefs balanced across embedded and independent rounds",()=>{
+ const x=assignChiefs(s,1,roster);
+ assert.deepEqual(roster.map(n=>gr(x).filter(e=>e.presenter===n).length),[3,3,2,2]);
+ assert.deepEqual(gr(x,2),gr(s,2));
+ assert.deepEqual(assignChiefs(x,1,roster),x);
+});
+test("Five chiefs get two each",()=>{
+ const five=[...roster,"Echo"],x=assignChiefs(s,2,five);
+ assert.ok(five.every(n=>gr(x,2).filter(e=>e.presenter===n).length===2));
+});
+test("Manual names protected by default and locked names always retained",()=>{
+ const x=clone(s);gr(x)[0].presenter="Bravo";gr(x)[1].presenter="Charlie";gr(x)[1].locked=true;
+ assert.equal(gr(assignChiefs(x,1,roster))[0].presenter,"Bravo");
+ assert.equal(gr(assignChiefs(x,1,roster,true))[1].presenter,"Charlie");
+ gr(x)[1].presenter="";
+ assert.throws(()=>assignChiefs(x,1,roster,true),/roster match/);
+});
+test("Reject duplicate and infeasible rosters",()=>{
+ assert.throws(()=>assignChiefs(s,1,[...roster," alpha "]),/distinct/);
+ assert.throws(()=>assignChiefs(s,1,roster.slice(1)),/4 to 5/);
+ assert.throws(()=>assignChiefs(s,1,[...roster,"Echo","Foxtrot"]),/4 to 5/);
+});
+test("OITE minimum window warning and no silent widening",()=>{
+ assert.throws(()=>planReviews(s,1,"2027-10-29",14),/at least 16/);
+ const x=planReviews(s,1,"2027-10-29",16);
+ assert.deepEqual(x.events,s.events);
+ assert.throws(()=>planReviews(s,1,"2028-10-29",16),/academic year/);
+});
+test("Six sessions fit within 14 days when available",()=>{
+ const x=planReviews(s,1,"2027-10-15",14);
+ assert.equal(x.reviewPlans[1].dates.length,6);
+ assert.ok(x.reviewPlans[1].dates.every(d=>d>="2027-10-01"&&d<"2027-10-15"));
+ assert.deepEqual(x.events.filter(e=>e.year===2),s.events.filter(e=>e.year===2));
+ assert.deepEqual(x.events.filter(e=>e.kind!=="General education"),s.events.filter(e=>e.kind!=="General education"));
+ validate(x,true);
+});
+test("OITE cannot move protected dates",()=>{
+ const x=clone(s);item(x,"OR-06").status="Completed";
+ assert.throws(()=>planReviews(x,1,"2027-10-15",14),/Protected/);
+});
+test("Annual settings survive JSON recovery and clear on rollover",()=>{
+ let x=assignChiefs(planReviews(s,1,"2027-10-29",16),1,roster);
+ x=assignChiefs(planReviews(x,2,"2028-10-27",16),2,roster);
+ const {inspect}=require('./readiness.cjs');
+ const copy=inspect(JSON.parse(JSON.stringify({schedule:x})));
+ assert.deepEqual(copy.report.review,[]);
+ assert.deepEqual(copy.state.chiefs,x.chiefs);
+ const rolled=optimize(x,2029,["2029-11-03","2030-11-03"],true,[25,28]);
+ assert.deepEqual(rolled.chiefs,{});assert.deepEqual(rolled.reviewPlans,{});
+ assert.deepEqual(rolled.reviewWindows,[25,28]);
+ assert.ok(gr(rolled).every(e=>!e.presenter));
+});
 console.log(count,"test groups passed");

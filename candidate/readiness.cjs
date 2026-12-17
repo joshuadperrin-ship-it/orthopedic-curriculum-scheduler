@@ -1,7 +1,7 @@
 // Run on a trusted scheduler export or the versioned seed. Never connects to a server.
 const {readFileSync}=require("node:fs");
 const {migrate}=require("./identity.cjs");
-const {SEED,PAIRS,validate,makeICS,holidays,day,add,nth}=require("./shared.cjs");
+const {SEED,PAIRS,validate,makeICS,holidays,day,add,nth,WORKSHOP_TARGET}=require("./shared.cjs");
 function inspect(input){
   if(Array.isArray(input)){
     if(input.length!==1)throw Error("Expected one schedule");
@@ -48,18 +48,21 @@ function inspect(input){
     for(const e of a.filter(e=>e.kind==="Research meeting"))q[Math.floor(((+e.date.slice(5,7)+5)%12)/3)]++;
     check(q.every(v=>v===1),"Research "+year);
     const pe=format("PE").length, gr=format("GR"), or=format("OR");
-    if(pe!==6)review.push(year+" has "+pe+" physical exam workshops against a target of six");
+    if(pe!==WORKSHOP_TARGET)review.push(year+" has "+pe+" physical exam workshops against a target of five");
     if(gr.some(e=>!e.presenter?.trim()))review.push(year+" has "+gr.filter(e=>!e.presenter?.trim()).length+" grand rounds without a presenter");
     else {
       const names=gr.map(e=>e.presenter.trim().toLowerCase());
-      if([...new Set(names)].some(n=>![2,3].includes(names.filter(v=>v===n).length)))review.push(year+" chief distribution");
+      const chiefs=s.chiefs?.[y]?.map(n=>n.toLowerCase())||[...new Set(names)];
+      if(names.some(n=>!chiefs.includes(n))||chiefs.some(n=>![2,3].includes(names.filter(v=>v===n).length)))review.push(year+" chief distribution");
     }
     check(or.length===6,"Review count "+year);
+    const override=s.reviewPlans?.[y];
+    const days=override?.days??s.reviewWindows?.[y-1]??14;
     const reviewDates=or.map(e=>e.date).sort();
-    if(reviewDates.length&&reviewDates.at(-1)>=add(reviewDates[0],14))review.push(year+" review dates "+reviewDates[0]+" to "+reviewDates.at(-1)+" cannot fit within 14 calendar days");
-    const exam=s.exams?.[y-1];
+    if(reviewDates.length&&reviewDates.at(-1)>=add(reviewDates[0],days))review.push(year+" review dates "+reviewDates[0]+" to "+reviewDates.at(-1)+" cannot fit within "+days+" calendar days");
+    const exam=override?.exam||s.exams?.[y-1];
     if(!exam)review.push(year+" OITE date absent. Review window unverified");
-    else if(or.some(e=>e.date<add(exam,-14)||e.date>=exam))review.push(year+" OITE sessions outside 14 days");
+    else if(or.some(e=>e.date<add(exam,-days)||e.date>=exam))review.push(year+" OITE sessions outside "+days+" days");
     for(const e of format("JC"))journals.add(e.id.split("-")[0]);
     years.push({year,teaching:count("General education"),workshops:pe,grandRounds:gr.length,reviews:or.length,professional:format("PD").length,journals:format("JC").length,research:q,meetings:count("Resident meeting"),reserves:count("Reserve")});
   }

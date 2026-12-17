@@ -207,6 +207,8 @@ async function startApp() {
       button.hidden=button.textContent.trim()!=="Sign in";
     }
   }
+  $("team").insertAdjacentHTML("beforeend",'<p><button onclick="annualPlanning()">Annual planning</button> · Chiefs, workshops and OITE</p>');
+  for(const n of [1,2]) $("o"+n).insertAdjacentHTML("afterend",'<label> Y'+n+' review days <input style="width:5em" type="number" id="window'+n+'" value="14" min="1" max="366"></label>');
   $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
 }
@@ -357,7 +359,7 @@ function roll() {
       exams =
         $("mode").value === "template" ? null : [$("o1").value, $("o2").value];
     check(exams || y === 2027, "Template is for 2027 only");
-    let next = optimize(data.state, y, exams, true);
+    let next = optimize(data.state, y, exams, true, exams ? [Number($("window1").value),Number($("window2").value)] : undefined);
     if (
       confirm(
         "Start " +
@@ -427,7 +429,7 @@ function drawMonth() {
     end +
     '" value="' +
     month +
-    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
+    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
     a.filter((e) => e.kind === EDU).length +
     " assigned · " +
     missing.length +
@@ -490,6 +492,7 @@ function drawMonth() {
     drawMonth();
   };
   panel.querySelector("input").onchange = (e) => jump(e.target.value);
+  $("annualButton").onclick=()=>annualPlanning(yearOf(month+"-01",s.start));
   $("backMonth").disabled=month===start;
   $("nextMonth").disabled=month===end;
   $("backMonth").setAttribute("aria-label","Previous month");
@@ -587,7 +590,7 @@ function sessionPanel(e) {
         delete s.exceptions[e.date];
         Object.assign(
           s.events.find((x) => x.id === e.id),
-          calendar(s.start, s.exams, s.curriculum).find(
+          scheduleShape(s).find(
             (x) => x.date === e.date,
           ),
         );
@@ -689,3 +692,82 @@ startApp().catch((e) => {
   $("team").textContent = e.message + " Sign out and reconnect if necessary.";
   document.querySelector('[onclick="storeDraft()"]').disabled = true;
 });
+
+function annualPlanning(year=1) {
+ const source=data.state, start=source.start+year-1;
+ const rows=source.events.filter(e=>e.kind===EDU&&e.year===year);
+ const workshops=rows.filter(e=>e.format==="PE");
+ const rounds=rows.filter(e=>e.format==="GR");
+ const plan=source.reviewPlans?.[year];
+ const exam=plan?.exam||source.exams?.[year-1]||"";
+ const days=plan?.days||source.reviewWindows?.[year-1]||14;
+ const roster=source.chiefs?.[year]||[...new Set(rounds.map(e=>e.presenter?.trim()).filter(Boolean))];
+ const names=roster.map(esc).join("\n");
+ const reviews=rows.filter(e=>e.format==="OR");
+ const d=modal("Annual planning",`
+ <div class="annual">
+ <nav>${[1,2].map(n=>'<button data-year="'+n+'" class="'+(year===n?'primary':'')+'">'+(source.start+n-1)+'–'+(source.start+n)+'</button>').join('')}</nav>
+ <p>Changes apply to the selected year. Review the proposal before applying it to the draft, then use Save draft.</p>
+ <details><summary>Physical exam workshops · ${workshops.length} of ${WORKSHOP_TARGET}</summary>
+ ${workshops.map(e=>'<p>'+esc(e.date+' · '+e.title)+'</p>').join('')}</details>
+ <section>
+ <h3>Chief resident grand rounds</h3>
+ <p>${rounds.filter(e=>e.presenter?.trim()).length} of ${rounds.length} assigned, including sessions within blocks. Plan 2–3 per chief.</p>
+ <label>Chiefs · one name per line<textarea rows="5" id="chiefList" placeholder="Enter the incoming chiefs for this year">${names}</textarea></label>
+ <label><input type="checkbox" id="redistribute"> Reassign existing presenters on unlocked, incomplete sessions</label>
+ <p>Names appear on the calendar after publication. This does not create accounts or send invitations.</p>
+ <button data-preview="chiefs">Preview assignments</button>
+ </section>
+ <section>
+ <h3>OITE review</h3>
+ <p>Current dates · ${reviews.map(e=>esc(e.date)).join(', ')}</p>
+ <label>Exam date <input type="date" id="annualExam" min="${start}-07-01" max="${start+1}-06-30" value="${esc(exam)}"></label>
+ <label>Days before exam <input type="number" min="1" max="366" id="annualDays" value="${esc(days)}"></label>
+ <p>14 days preferred. The exam day, breaks, reserves and mandatory meetings are excluded. Existing reviews within the window take priority.</p>
+ <button data-preview="review">Preview OITE dates</button>
+ </section>
+ <div class="annualResult" aria-live="polite"></div>
+ </div>`);
+ const q=selector=>d.querySelector(selector);
+ const out=q(".annualResult");
+ const read=()=>[q("#annualExam").value,Number(q("#annualDays").value),q("#chiefList").value,q("#redistribute").checked];
+ const initial=read();
+ const hasEdits=()=>JSON.stringify(read())!==JSON.stringify(initial);
+ d.querySelectorAll("[data-year]").forEach(b=>b.onclick=()=>{
+  if(+b.dataset.year===year)return;
+  if(hasEdits()&&!confirm("Discard uncommitted form changes and switch years?"))return;
+  d.close();annualPlanning(+b.dataset.year);
+ });
+ d.addEventListener("input",()=>out.replaceChildren());
+ d.querySelectorAll("[data-preview]").forEach(b=>b.onclick=()=>{
+  out.replaceChildren();
+  try{
+   const [date,windowDays,list,redo]=read();
+   const wantRoster=b.dataset.preview==="chiefs"||list!==initial[2]||redo;
+   const wantReview=b.dataset.preview==="review"||date!==initial[0]||windowDays!==initial[1];
+   let next=source;
+   if(wantReview){
+    check(date,"Enter the exam date to preview the OITE window.");
+    next=planReviews(next,year,date,windowDays);
+   }
+   if(wantRoster)next=assignChiefs(next,year,list.split(/\r?\n/),redo);
+   const proposed=next.events.filter(e=>e.kind===EDU&&e.year===year);
+   const before=new Map(rows.map(e=>[e.id,e]));
+   const moved=proposed.filter(e=>e.date!==before.get(e.id)?.date);
+   const assigned=proposed.filter(e=>e.format==="GR");
+   const summary=wantRoster?next.chiefs[year].map(n=>esc(n)+' · '+assigned.filter(e=>e.presenter.trim().toLowerCase()===n.toLowerCase()).length).join(' &nbsp; '):"";
+   out.innerHTML='<h3>Draft preview · '+start+'–'+(start+1)+'</h3>'+
+    (wantReview?'<p>OITE · '+next.reviewPlans[year].dates.join(', ')+'</p><b>'+moved.length+' date changes</b>'+moved.map(e=>'<p>'+esc(e.id+' · '+before.get(e.id).date+' → '+e.date+' · '+e.title)+'</p>').join(''):'')+
+    (wantRoster?'<p><b>'+summary+'</b></p>'+assigned.map(e=>'<p>'+esc(e.date+' · '+e.id+' · '+e.presenter+(fixed(e)?' (protected)':'')+' · '+e.title)+'</p>').join(''):'');
+   const applyButton=document.createElement("button");
+   applyButton.textContent="Apply annual plan to draft";applyButton.className="primary";
+   applyButton.disabled=!["admin","local","editor"].includes(role);
+   applyButton.onclick=()=>attempt(()=>{
+     check(source===data.state,"The schedule has changed. Reopen annual planning.");
+     temporaryCommit(next);d.close();
+   });
+   out.append(applyButton);
+  }catch(err){out.textContent=err.message;}
+  out.scrollIntoView({block:"nearest"});
+ });
+}

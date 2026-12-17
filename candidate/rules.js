@@ -5,7 +5,7 @@ const basePairs = structuredClone(PAIRS);
 const check = (ok, msg) => {
   if (!ok) throw Error(msg);
 };
-function calendar(y, exams, c) {
+function calendar(y, exams, c, windows) {
   if (y === 2027 && !exams) return structuredClone(SEED.template);
   check(exams?.length === 2, "Enter both OITE dates");
   let a = generate(y, "manual", []),
@@ -71,12 +71,7 @@ function calendar(y, exams, c) {
       yearOf(exam, y) === n && add(exam, 0) === exam,
       "Invalid OITE date for year " + n,
     );
-    let review = rows
-      .filter(
-        (e) => e.kind === "Open" && e.date < exam && e.date >= add(exam, -21),
-      )
-      .slice(-6);
-    check(review.length === 6, "Insufficient OITE review slots");
+    const review=reviewSlots(rows.filter(e=>e.kind==="Open"),exam,windows?.[n-1]??21,n).slice(-6);
     review.forEach((e) => mark(e, "Review"));
     let open = rows.filter((e) => e.kind === "Open"),
       count = open.length - 103;
@@ -94,6 +89,10 @@ function calendar(y, exams, c) {
 }
 function validate(s, complete = false) {
   let { events: a, curriculum: c } = s;
+  for(const year of [1,2]){
+    if(s.chiefs?.[year])chiefNames(s.chiefs[year]);
+    if(complete)check(a.filter(e=>e.year===year&&e.kind===EDU&&e.format==="PE").length===WORKSHOP_TARGET,"Year "+year+" requires five physical examination workshops");
+  }
   check(
     Number.isInteger(s.start) && s.start >= 2020 && s.start <= 2090,
     "Invalid cycle",
@@ -155,7 +154,7 @@ function validate(s, complete = false) {
         "Missing approved pair " + pair,
       );
   }
-  let shape = calendar(s.start, s.exams, c),
+  let shape = scheduleShape(s),
     expected = new Map(shape.map((e) => [e.date, e])),
     placed = new Map();
   for (let e of a) {
@@ -292,14 +291,14 @@ function validate(s, complete = false) {
     );
   return missing;
 }
-function optimize(state, y = state.start, exams = state.exams, reset = false) {
+function optimize(state, y = state.start, exams = state.exams, reset = false, windows = undefined) {
   let s = structuredClone(state),
     c = s.curriculum,
     old = new Map(s.events.map((e) => [e.id, e]));
   s.start = y;
   s.exams = exams;
-  if (reset) s.exceptions = {};
-  let a = calendar(y, exams, c),
+  if(reset){s.exceptions={};s.chiefs={};s.reviewPlans={};s.reviewWindows=windows;}
+  let a = scheduleShape(s),
     rank = new Map(SEED.template.map((e, i) => ["conference:" + e.id, i]));
 
   if (!reset)
@@ -508,4 +507,119 @@ function repairSwap(state,id,date) {
     return structuredClone(trial);
   }
   return null;
+}
+
+const WORKSHOP_TARGET = 5;
+function windowSize(days){
+ check(Number.isInteger(days)&&days>=1&&days<=366,"Choose a whole number of days from 1 to 366");
+ return days;
+}
+function reviewSlots(slots,exam,days,year){
+ windowSize(days);
+ check(/^\d{4}-\d\d-\d\d$/.test(exam)&&add(exam,0)===exam,"Enter a valid OITE date");
+ const prior=slots.filter(e=>e.date<exam).sort((a,b)=>a.date.localeCompare(b.date));
+ const available=prior.filter(e=>e.date>=add(exam,-days));
+ if(available.length<6){
+  const needed=prior.length>=6?Math.round((Date.parse(exam)-Date.parse(prior.at(-6).date))/86400000):null;
+  throw Error("Year "+year+" has "+available.length+" of 6 review slots within "+days+" days. "+
+    (needed?"Choose at least "+needed+" days for six available slots.":"Check the exam date and protected sessions."));
+ }
+ return available;
+}
+// Overlay only teaching slots on the base cycle, preserving meetings and reserves.
+function scheduleShape(s){
+ const shape=calendar(s.start,s.exams,s.curriculum,s.reviewWindows);
+ for(const year of [1,2]){
+  const plan=s.reviewPlans?.[year];
+  if(!plan)continue;
+  check(yearOf(plan.exam,s.start)===year,"OITE date outside year "+year);
+  const rows=shape.filter(e=>e.year===year && [EDU,"Review","Open"].includes(e.kind));
+  const eligible=new Set(reviewSlots(rows,plan.exam,plan.days,year).map(e=>e.date));
+  check(Array.isArray(plan.dates)&&new Set(plan.dates).size===6&&plan.dates.length===6&&plan.dates.every(d=>eligible.has(d)),"Invalid OITE allocation");
+  for(const row of rows){
+   if(row.format==="OR" || row.kind==="Review")Object.assign(row,empty(row));
+   if(plan.dates.includes(row.date))Object.assign(row,{kind:"Review",format:"OR"});
+  }
+ }
+ return shape;
+}
+function planReviews(state,year,exam,days){
+ check(yearOf(exam,state.start)===year,"Choose an exam in academic year "+year);
+ const s=structuredClone(state);
+ const eligible=new Set(scheduleShape(s).filter(e=>e.year===year&&[EDU,"Open","Review"].includes(e.kind)).map(e=>e.date));
+ const rows=s.events.filter(e=>e.year===year && e.kind!==LAB&&eligible.has(e.date)).sort((a,b)=>a.date.localeCompare(b.date));
+ const reviews=rows.filter(e=>e.format==="OR");
+ check(reviews.length===6,"Exactly six OITE reviews are required");
+ const start=add(exam,-windowSize(days));
+ const inside=e=>e.date>=start&&e.date<exam;
+ const displaced=reviews.filter(e=>!inside(e));
+ const locked=displaced.find(fixed);
+ check(!locked,"Protected OITE review outside window on "+locked?.date);
+ const slots=reviewSlots(rows.filter(e=>!fixed(e)||e.format==="OR"),exam,days,year);
+ const choices=slots.filter(e=>e.format!=="OR").reverse();
+ const needed=displaced.length;
+ let attempts=0,last="";
+ function search(index,picked){
+  if(picked.length<needed){
+   for(let j=index;j<=choices.length-(needed-picked.length)&&attempts<160;j++){
+    const result=search(j+1,[...picked,choices[j]]);
+    if(result)return result;
+   }
+   return null;
+  }
+  attempts++;
+  const dates=[...reviews.filter(inside),...picked].map(e=>e.date).sort();
+  const plan={exam,days,dates};
+  const byDate=new Map(rows.map(e=>[e.date,e]));
+  const shifted=picked.slice().reverse();
+  const moves=new Map();
+  for(let i=0;i<needed;i++){
+   const from=displaced[i], to=shifted[i];
+   moves.set(from.date,to.kind==="Open"?empty(from):{...to,date:from.date});
+   moves.set(to.date,{...from,date:to.date});
+  }
+  // Keep review numbering chronological unless a fixed assignment prevents it.
+  const movable=reviews.filter(e=>!fixed(e));
+  let pos=0;
+  for(const date of dates)if(!fixed(byDate.get(date)))moves.set(date,{...movable[pos++],date});
+  const trial={...s,reviewPlans:{...s.reviewPlans,[year]:plan},events:s.events.map(e=>e.kind===LAB?e:moves.get(e.date)||e)};
+  try{validate(trial);return trial}catch(err){last=err.message;return null}
+ }
+ const result=search(0,[]);
+ check(result,"No compatible review arrangement found. Try a wider window. "+last);
+ return result;
+}
+function chiefNames(names){
+ check(Array.isArray(names),"Invalid chief roster");
+ const roster=names.map(n=>n.trim().replace(/\s+/g," ")).filter(Boolean);
+ check(roster.every(n=>n.length<=100)&&new Set(roster.map(n=>n.toLowerCase())).size===roster.length,"Use distinct chief names up to 100 characters");
+ return roster;
+}
+function assignChiefs(state,year,names,rebalance=false){
+ const roster=chiefNames(names);
+ const s=structuredClone(state);
+ const rounds=s.events.filter(e=>e.year===year&&e.kind===EDU&&e.format==="GR").sort((a,b)=>a.date.localeCompare(b.date));
+ check(rounds.length>=2*roster.length&&rounds.length<=3*roster.length,
+  rounds.length+" grand rounds need "+Math.ceil(rounds.length/3)+" to "+Math.floor(rounds.length/2)+" chiefs for 2–3 sessions each.");
+ const count=new Map(roster.map(n=>[n,0])),pending=[];
+ for(const e of rounds){
+  if(!fixed(e)&&(rebalance||!e.presenter?.trim())){pending.push(e);continue}
+  const name=roster.find(n=>n.toLowerCase()===e.presenter?.trim().toLowerCase());
+  check(name,e.id+" on "+e.date+" needs a roster match. Check the presenter or protection setting.");
+  count.set(name,count.get(name)+1);
+  check(count.get(name)<=3,name+" already has more than three assignments.");
+ }
+ let previous=null;
+ for(const e of rounds){
+  if(pending.includes(e)){
+   const name=roster.slice().sort((a,b)=>count.get(a)-count.get(b)||Number(a===previous)-Number(b===previous))[0];
+   e.presenter=name;
+   count.set(name,count.get(name)+1);
+  }
+  previous=e.presenter;
+ }
+ check([...count.values()].every(n=>n>=2&&n<=3),"Existing assignments prevent a balanced roster. Try rebalancing unlocked sessions.");
+ s.chiefs={...s.chiefs,[year]:roster};
+ validate(s);
+ return s;
 }
