@@ -1,0 +1,4 @@
+PASS package, rollback, wrong administrator, stale import and untouched legacy row
+PASS installed Edge source with fixture transport: 343 unique UIDs and date/time pairs
+PASS same URL and 343 existing event IDs after date and display-ID changes, draft isolation and privacy
+PASS explicit link rotation, original draft retention and conflict detection
