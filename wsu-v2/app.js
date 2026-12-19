@@ -828,3 +828,82 @@ function annualPlanning(year=1) {
   out.scrollIntoView({block:"nearest"});
  });
 }
+
+;
+/* Conference reader and teaching editor */
+(function(){
+const fields=[['objectives','Learning objectives'],['topics','Teaching topics'],['applications','Clinical applications'],['prep','Resident preparation override'],['facultyInstructions','Faculty instructions'],['agenda','Teaching agenda'],['literature','Existing literature'],['recommendedLiterature','Recommended literature'],['cases','Cases'],['equipment','Equipment']];
+const css=`<style>
+.wsuRead{font:16px/1.55 system-ui;color:#1c3932;overflow-wrap:anywhere}
+.wsuRead h3{font-size:18px;margin:0 0 8px;color:#005638}
+.wsuRead section,.wsuRead details{padding:14px 0;border-top:1px solid #d8e4de}
+.wsuRead summary{cursor:pointer;font-weight:650;color:#005638}
+.wsuRead ul{padding:0;list-style:none;margin:8px 0}
+.wsuRead li{padding:7px 10px;border-left:3px solid #c0d9cb;white-space:pre-wrap}
+.wsuRead li:nth-child(odd){background:#f2f7f4}
+.wsuRead small{color:#54675e;font-size:14px}
+.wsuRead aside{background:#fcf5df;padding:8px 12px;margin:10px 0}
+.wsuRead input,.wsuRead textarea{display:block;width:100%;padding:10px;font:inherit;box-sizing:border-box}
+.wsuRead textarea{min-height:9rem;resize:vertical}
+.wsuRead .actions{position:sticky;bottom:0;background:white;padding:8px 0;display:flex;flex-wrap:wrap;gap:8px}
+.wsuRead [hidden]{display:none!important}
+</style>`;
+function outline(text){
+ let lines=String(text||'').split(/\r?\n/).filter(x=>x.trim()),note='';
+ if(lines[0]?.startsWith('Source-derived outline;'))note='<aside>'+esc(lines.shift())+'</aside>';
+ return note+'<ul>'+lines.map(line=>{
+ const ref=line.match(/\s*(\[[A-Z]+-[^\]]+:\d+\])\s*$/);
+ return '<li>'+esc(ref?line.slice(0,ref.index):line)+(ref?' <small>'+esc(ref[1])+'</small>':'')+'</li>'
+ }).join('')+'</ul>'
+}
+function reader(l){
+ let sections=[...fields,['labs','Associated laboratory content'],['detail','Original source description']].filter(([k])=>String(l[k]||'').trim());
+ return '<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+sections.map(([k,t])=>{
+ let source=k==='detail',count=String(l[k]).split('\n').filter(x=>x.trim()&&!x.startsWith('Source-derived outline;')).length;
+ return (source?'<details><summary>'+t+'</summary>':'<section><h3>'+t+(count>1?' · '+count:'')+'</h3>')+outline(source?String(l[k]).replace(/ \| /g,'\n').replace(/; /g,'\n'):l[k])+(source?'</details>':'</section>')
+ }).join('')+(sections.length?'':'<p>No teaching content entered yet.</p>')
+}
+function filter(box){
+ let input=box.querySelector('input')
+ input.oninput=()=>{
+ let query=input.value.trim().toLowerCase(),count=0
+ for(let group of box.querySelectorAll('section,details')){
+ let all=group.querySelector('h3,summary').textContent.toLowerCase().includes(query),show=false
+ for(let li of group.querySelectorAll('li')){
+ li.hidden=!(all||li.textContent.toLowerCase().includes(query));if(!li.hidden){show=true;count++}
+ }
+ group.hidden=!show&&!!query
+ if(group.tagName==='DETAILS')group.open=!!query&&show
+ }
+ box.querySelector('[role=status]').textContent=query?count+' matching lines':''
+ }
+}
+details=function(id){
+ const l=SEED.lectures.find(x=>x.id===id);if(!l)return;
+ let d=modal(l.id+' — '+l.title,css+'<div class="wsuRead"><p>'+esc([formats[l.format]||l.format,l.block].filter(Boolean).join(' · '))+'</p>'+reader(l)+'</div>')
+ filter(d.querySelector('.wsuRead'))
+}
+teachingContent=function(id){
+ const l=SEED.lectures.find(x=>x.id===id);if(!l)return;
+ const d=modal('Teaching content — '+id,css+'<div class="wsuRead"><h3>'+esc(l.title)+'</h3><p>'+esc(formats[l.format]||l.format)+'</p><aside>Suggested preparation · '+esc(teachingDefaults[l.format]||'No default assigned.')+'</aside><form>'+fields.map(([k,t])=>'<details '+(k==='topics'?'open':'')+'><summary>'+esc(t)+(l[k]?'':' · empty')+'</summary><div data-read="'+k+'">'+outline(l[k])+'</div><textarea hidden aria-label="'+esc(t)+'" name="'+k+'"></textarea><button type=button data-edit="'+k+'">Edit text</button>'+(k==='prep'?' <button type=button data-prep>Use suggested preparation</button>':'')+'</details>').join('')+'<div class=actions><button class=primary>Save draft content</button><button type=button data-expand>Expand all</button></div></form></div>');
+ const f=d.querySelector('form');
+ for(let [k,t] of fields){
+ let area=f.elements[k],read=f.querySelector('[data-read="'+k+'"]'),button=f.querySelector('[data-edit="'+k+'"]')
+ area.value=l[k]||''
+ button.onclick=()=>{
+ area.hidden=!area.hidden;read.hidden=!area.hidden;button.textContent=area.hidden?'Edit text':'Preview'
+ if(area.hidden)read.innerHTML=outline(area.value)
+ else{area.style.height=Math.min(480,Math.max(150,area.scrollHeight+8))+'px';area.focus()}
+ }
+ area.oninput=()=>area.closest('details').querySelector('summary').textContent=t+(area.value?'':' · empty')
+ }
+ f.querySelector('[data-expand]').onclick=e=>{
+ let expand=e.target.textContent==='Expand all';for(let g of f.querySelectorAll('details'))g.open=expand;e.target.textContent=expand?'Collapse all':'Expand all'
+ }
+ f.querySelector('[data-prep]').onclick=()=>{
+ let a=f.elements.prep;if(a.value&&!confirm('Replace current preparation text?'))return
+ a.value=teachingDefaults[l.format]||'';a.oninput();if(a.hidden)f.querySelector('[data-edit=prep]').click()
+ }
+ f.onsubmit=e=>{e.preventDefault();try{const s=structuredClone(data.state),r=library(s).lectures.find(x=>x.internalId===l.internalId);if(!r)throw Error('Record not found');for(const [k] of fields)if(f.elements[k].value!==String(l[k]||'').replace(/\r\n?/g,'\n'))r[k]=f.elements[k].value;temporaryCommit(s);d.close()}catch(err){alert(err.message)}}}
+
+})();
