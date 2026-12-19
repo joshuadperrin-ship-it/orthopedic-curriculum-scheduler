@@ -832,7 +832,13 @@ function annualPlanning(year=1) {
 ;
 /* Conference reader and teaching editor */
 (function(){
-const fields=[['objectives','Learning objectives'],['topics','Teaching topics'],['applications','Clinical applications'],['prep','Resident preparation override'],['facultyInstructions','Faculty instructions'],['agenda','Teaching agenda'],['literature','Existing literature'],['recommendedLiterature','Recommended literature'],['cases','Cases'],['equipment','Equipment']];
+const fields=[['objectives','Learning objectives'],['prep','Recommended resident preparation'],['recommendedLiterature','Landmark literature']];
+const originalFields=[['topics','Original teaching topics'],['literature','Original literature'],['detail','Original source description'],['labs','Laboratories'],['applications','Clinical applications'],['facultyInstructions','Faculty instructions'],['agenda','Teaching agenda'],['cases','Cases'],['equipment','Equipment']];
+const trauma={"objectives": "Classify open fractures using Gustilo–Anderson and the OTA system. Explain how soft-tissue injury and perfusion affect the assessment.\nPrioritize initial management, including antibiotic choice, timing and duration, tetanus prophylaxis and urgent limb threats.\nExplain how contamination and tissue viability guide debridement, irrigation and wound closure.\nChoose between staged and definitive fixation and coordinate the plan with soft-tissue coverage.\nDiscuss infection prevention and when local antibiotics may add value to systemic prophylaxis.\nCompare low- and high-energy ballistic injuries and identify when a retained bullet or intra-articular fragment warrants removal.\nUse the landmark studies below to defend a clinical decision and describe a limit of the evidence.", "prep": "Orthobullets  /  Open Fractures Management https://www.orthobullets.com/trauma/1004/open-fractures-management\nAAOS  /  Prevention of Surgical Site Infections After Major Extremity Trauma (2022) https://www.aaos.org/globalassets/quality-and-practice-resources/surgical-site-infections/ssitraumacpg-corrected.pdf\nJBJS  /  Management of Civilian Low-Velocity Gunshot Injuries to an Extremity (2021) https://pubmed.ncbi.nlm.nih.gov/33755646/", "recommendedLiterature": "Patzakis et al. (1974)  /  Antibiotic prophylaxis in open fractures https://pubmed.ncbi.nlm.nih.gov/4150798/\nFLOW (2015)  /  Irrigation pressure and solution choice https://pubmed.ncbi.nlm.nih.gov/26448371/\nVANCO (2021)  /  Local vancomycin in high-risk tibial plateau and pilon fractures https://pubmed.ncbi.nlm.nih.gov/33760010/\nFIXIT (2022)  /  Ring versus internal fixation for severe open tibial shaft fractures https://pubmed.ncbi.nlm.nih.gov/36149241/"};
+function values(l){
+ const defaults=l.id==='TR-03'&&l.title==='Open Fractures and Ballistic Injuries'?trauma:{};
+ return Object.fromEntries(fields.map(([k])=>[k,String(l[k]??defaults[k]??'').replace(/\r\n?/g,'\n')]))
+}
 const css=`<style>
 .wsuRead{font:16px/1.55 system-ui;color:#1c3932;overflow-wrap:anywhere}
 .wsuRead h3{font-size:18px;margin:0 0 8px;color:#005638}
@@ -856,12 +862,15 @@ function outline(text){
  return '<li>'+esc(ref?line.slice(0,ref.index):line)+(ref?' <small>'+esc(ref[1])+'</small>':'')+'</li>'
  }).join('')+'</ul>'
 }
+function links(text){
+ return outline(text).replace(/<li>([^<>]+?) (https:\/\/[A-Za-z0-9./_%#?=-]+)<\/li>/g,'<li><a target="_blank" rel="noopener noreferrer" href="$2">$1</a></li>')
+}
+function sources(l){
+ return originalFields.filter(([k])=>String(l[k]||'').trim()).map(([k,t])=>'<details><summary>'+t+'</summary>'+outline(k==='detail'?String(l[k]).replace(/ \| /g,'\n').replace(/; /g,'\n'):l[k])+'</details>').join('')
+}
 function reader(l){
- let sections=[...fields,['labs','Associated laboratory content'],['detail','Original source description']].filter(([k])=>String(l[k]||'').trim());
- return '<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+sections.map(([k,t])=>{
- let source=k==='detail',count=String(l[k]).split('\n').filter(x=>x.trim()&&!x.startsWith('Source-derived outline;')).length;
- return (source?'<details><summary>'+t+'</summary>':'<section><h3>'+t+(count>1?' · '+count:'')+'</h3>')+outline(source?String(l[k]).replace(/ \| /g,'\n').replace(/; /g,'\n'):l[k])+(source?'</details>':'</section>')
- }).join('')+(sections.length?'':'<p>No teaching content entered yet.</p>')
+ const v=values(l);
+ return '<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+fields.map(([k,t])=>v[k].trim()?'<section><h3>'+t+'</h3>'+links(v[k])+'</section>':'').join('')+sources(l)
 }
 function filter(box){
  let input=box.querySelector('input')
@@ -882,57 +891,24 @@ details=function(id){
  const l=SEED.lectures.find(x=>x.id===id);if(!l)return;
  let d=modal(l.id+' — '+l.title,css+'<div class="wsuRead"><p>'+esc([formats[l.format]||l.format,l.block].filter(Boolean).join(' · '))+'</p>'+reader(l)+'</div>')
  filter(d.querySelector('.wsuRead'))
- if(l.id==='TR-03'&&l.title==='Open Fractures and Ballistic Injuries'){
-   const button=document.createElement('button')
-   button.textContent='Preview model conference'
-   d.querySelector('.wsuRead').prepend(button)
-   button.onclick=()=>{
-     const plan={
-  "objectives": "Give a one-minute ED handoff that prioritizes limb threats, prophylaxis and operative urgency.\nClassify an open tibia fracture after debridement and explain what would change the grade.\nDefend a fixation and coverage plan using the soft-tissue findings and one trial result.\nDistinguish a retained joint fragment from a transarticular trajectory and justify the next step.",
-  "topics": "Everyone prepares all four questions. The moderator samples decisions during the cases.\nWhat do Gustilo–Anderson and the OTA classification each tell the receiving surgeon?\nWhich interventions cannot wait for the OR? Include antibiotic spectrum and duration, tetanus and vascular assessment.\nHow do contamination, tissue viability and coverage options change irrigation, closure, local antibiotics and fixation?\nHow do energy transfer, joint involvement and fragment location alter a ballistic injury plan?\nSource-derived outline; shared allocations marked provisional.\nGustilo-Anderson classification [TR-03:1]\nOTA open fracture classification [TR-03:2]\nAntibiotic selection, timing and duration [TR-03:3]\nTetanus prophylaxis [TR-03:4]\nTiming of surgical debridement [TR-03:5]\nIrrigation principles [TR-03:6]\nFLOW trial [TR-03:7]\nWound closure [TR-03:8]\nLocal antibiotic delivery [TR-03:9]\nLow-energy versus high-energy ballistic injuries [TR-03:10]\nRetained intra-articular fragments [TR-03:11]\nFixation strategies [TR-03:12]\nInfection prevention [TR-03:13]\nPatzakis et al. Antibiotics in Open Fractures study (1974) [TR-03:14]\nFLOW trial (2015) [TR-03:15]\nVANCO trial (2021) [TR-03:16]\nFIXIT trial (2022) [TR-03:17]\nAAOS Prevention of Surgical Site Infections After Major Extremity Trauma Guidelines (2022) [TR-03:18]\n[PROVISIONAL] Open fracture management [TR-08:2]",
-  "prep": "10 min • Read Orthobullets [1]. Write the first three actions for case A and list the findings needed to assign a final grade.\n5 min • Compare AAOS [2] with SIS [5] on type III prophylaxis. Bring the current institutional protocol or identify where to find it.\n5 min • Read the FLOW abstract [7] and the ballistic review summary [10]. Bring one management choice each would change.",
-  "cases": "A • A stable adult arrives 35 minutes after a farm injury. There is an open tibial shaft fracture, visible soil, palpable pulses and an unknown vaccination history. What happens before imaging? What changes if the foot becomes cool and pulseless?\nB • After debridement, viable tissue cannot cover the exposed tibia. The artery is intact. Assign a grade, choose temporary or definitive fixation and plan coverage. Would a ring fixator lower infection risk?\nC • An adult has a low-energy wound across the knee. CT shows a retained intra-articular bullet. How would your plan change if the joint were traversed but no fragment remained? Now add extensive devitalized muscle.",
-  "applications": "A • Address life threats first. Document perfusion, motor and sensory findings before and after alignment and splinting. Cover the wound, reassess compartments and escalate ischemia immediately. Gross agricultural contamination warrants urgent operative debridement. For other injuries, aim for surgery as soon as reasonable, ideally within 24 hours. [2,3]\nProphylaxis • Start IV antibiotics promptly, ideally within an hour of injury. Do not await final grading. AAOS favors cefazolin or clindamycin with added gram-negative coverage for type III and possibly II. SIS advises against routine expansion beyond gram-positive coverage in type III and limits prophylaxis to 24 hours after injury absent infection. Check the local contamination pathway for farm exposures. [2,3,5]\nTetanus • Unknown history in this dirty wound calls for vaccination and tetanus immune globulin. With a complete series, give a booster if the last dose was at least five years ago. Check separate immune globulin indications in HIV or severe immunodeficiency. [4]\nB • The need for flap coverage supports IIIB. An arterial injury requiring repair defines IIIC. IIIA retains adequate coverage. Describe skin, muscle, arterial injury, contamination and bone loss separately using OTA domains. [1,12]\nWound care • Excise nonviable tissue and irrigate with saline. Close when viable tissue permits tension-free closure without gross contamination. Coordinate fixation and coverage early. Consider temporary stabilization when definitive coverage is not feasible. [2,3,7]\nC • Remove the retained intra-articular bullet. Joint traversal alone does not automatically require operative washout for infection prevention. Evaluate fracture stability, contamination and associated injuries. Extensive tissue destruction warrants an open-fracture approach regardless of reported weapon velocity. [10,11]",
-  "facultyInstructions": "Ask for a decision before revealing the next finding. Ask a junior resident to present the ED plan and a senior resident to defend the fixation strategy.\nUse the current treating hospital protocol. Do not present a national guideline as Wright State policy.\nKeep flap selection for TR-04. Preserve the provisional TR-08 overlap for later review.",
-  "agenda": "0–5 min • Individual first-hour plan and poll\n5–17 min • Case A and local antibiotic protocol\n17–29 min • Case B, classification, closure and fixation\n29–39 min • Case C and retained fragments\n39–45 min • Evidence challenge and exit question",
-  "literature": "Patzakis [6] • Historical basis for systemic prophylaxis. Which parts of a 1974 regimen require modern guidance?\nFLOW [7] • Reoperation was higher with soap than saline (14.8% vs 11.6%). No significant difference emerged between irrigation pressures. The endpoint was reoperation, not infection alone.\nVANCO [8] • High-risk tibial plateau and pilon fractures. Deep infection was 6.4% vs 9.8% at 182 days (P = .06). The gram-positive benefit came from a post hoc analysis. Discuss local therapy as an adjunct.\nFIXIT [9] • Severe open tibial shaft fractures. Major limb complications were more frequent with definitive ring fixation (62.1% vs 43.7%). Deep infection did not differ significantly. Temporary external fixation was not the comparison.",
-  "recommendedLiterature": "[1] Orthobullets • Open Fractures Management https://www.orthobullets.com/trauma/1004/open-fractures-management\n[2] AAOS • Prevention of Surgical Site Infections After Major Extremity Trauma (2022) https://www.aaos.org/globalassets/quality-and-practice-resources/surgical-site-infections/ssitraumacpg-corrected.pdf\n[3] BOAST • Open Fractures (2017) https://www.boa.ac.uk/resource/boast-4-pdf.html\n[4] CDC • Clinical Guidance for Wound Management to Prevent Tetanus https://www.cdc.gov/tetanus/hcp/clinical-guidance/index.html\n[5] Surgical Infection Society • Open extremity fracture prophylaxis (2022) https://pubmed.ncbi.nlm.nih.gov/36350736/\n[6] Patzakis et al. • The role of antibiotics in the management of open fractures (1974) https://pubmed.ncbi.nlm.nih.gov/4150798/\n[7] FLOW • Irrigation of open fracture wounds (2015) https://pubmed.ncbi.nlm.nih.gov/26448371/\n[8] VANCO • Intrawound vancomycin in high-risk tibial fractures (2021) https://pubmed.ncbi.nlm.nih.gov/33760010/\n[9] FIXIT • Ring versus internal fixation of severe open tibial fractures (2022) https://pubmed.ncbi.nlm.nih.gov/36149241/\n[10] Civilian low-velocity gunshot injuries to an extremity (2021) https://pubmed.ncbi.nlm.nih.gov/33755646/\n[11] Surgical timing for open fractures • Gunshot wounds https://pmc.ncbi.nlm.nih.gov/articles/PMC8081492/\n[12] OTA • Fracture classifications, open fracture domains https://ota.org/sites/files/2021-06/General%20A1%20Fracture%20Classifications.pdf#page=37"
 }
-     const sample={...l,...plan,topics:plan.topics.split('Source-derived outline;')[0].trim()+'\n'+(l.topics||'')}
-     const preview=modal('TR-03 · Faculty review draft',css+'<div class="wsuRead"><h3>'+esc(l.title)+'</h3><aside>Read-only example · No changes to your saved conference.</aside>'+reader(sample)+'</div>')
-     for(const li of preview.querySelectorAll('li')){
-       const url=li.textContent.match(/https:\/\/\S+$/)?.[0]
-       if(!url||!plan.recommendedLiterature.split('\n').includes(li.textContent))continue
-       const a=document.createElement('a')
-       a.href=url;a.textContent=li.textContent.slice(0,-url.length).trim();a.target='_blank';a.rel='noopener noreferrer'
-       li.replaceChildren(a)
-     }
-     filter(preview.querySelector('.wsuRead'))
-   }
- }
-
-}
+const originalEditor=teachingContent;
 teachingContent=function(id){
  const l=SEED.lectures.find(x=>x.id===id);if(!l)return;
- const d=modal('Teaching content — '+id,css+'<div class="wsuRead"><h3>'+esc(l.title)+'</h3><p>'+esc(formats[l.format]||l.format)+'</p><aside>Suggested preparation · '+esc(teachingDefaults[l.format]||'No default assigned.')+'</aside><form>'+fields.map(([k,t])=>'<details '+(k==='topics'?'open':'')+'><summary>'+esc(t)+(l[k]?'':' · empty')+'</summary><div data-read="'+k+'">'+outline(l[k])+'</div><textarea hidden aria-label="'+esc(t)+'" name="'+k+'"></textarea><button type=button data-edit="'+k+'">Edit text</button>'+(k==='prep'?' <button type=button data-prep>Use suggested preparation</button>':'')+'</details>').join('')+'<div class=actions><button class=primary>Save draft content</button><button type=button data-expand>Expand all</button></div></form></div>');
+ const initial=values(l)
+ const d=modal('Teaching content — '+id,css+'<div class="wsuRead"><h3>'+esc(l.title)+'</h3><form>'+fields.map(([k,t])=>'<details open><summary>'+t+'</summary><div data-read="'+k+'">'+links(initial[k])+'</div><textarea hidden aria-label="'+t+'" name="'+k+'"></textarea><button type=button data-edit="'+k+'">Edit text</button></details>').join('')+'<div class=actions><button class=primary>Save draft content</button></div></form>'+sources(l)+'</div>');
  const f=d.querySelector('form');
+ const more=document.createElement('button');more.type='button';more.textContent='Edit original fields';more.onclick=()=>{if(fields.some(([k])=>f.elements[k].value!==initial[k]))return alert('Save or discard your draft edits first.');d.close();originalEditor(id)};d.querySelector('.wsuRead').append(more);
  for(let [k,t] of fields){
  let area=f.elements[k],read=f.querySelector('[data-read="'+k+'"]'),button=f.querySelector('[data-edit="'+k+'"]')
- area.value=l[k]||''
+ area.value=initial[k]
  button.onclick=()=>{
  area.hidden=!area.hidden;read.hidden=!area.hidden;button.textContent=area.hidden?'Edit text':'Preview'
- if(area.hidden)read.innerHTML=outline(area.value)
+ if(area.hidden)read.innerHTML=links(area.value)
  else{area.style.height=Math.min(480,Math.max(150,area.scrollHeight+8))+'px';area.focus()}
  }
  area.oninput=()=>area.closest('details').querySelector('summary').textContent=t+(area.value?'':' · empty')
  }
- f.querySelector('[data-expand]').onclick=e=>{
- let expand=e.target.textContent==='Expand all';for(let g of f.querySelectorAll('details'))g.open=expand;e.target.textContent=expand?'Collapse all':'Expand all'
- }
- f.querySelector('[data-prep]').onclick=()=>{
- let a=f.elements.prep;if(a.value&&!confirm('Replace current preparation text?'))return
- a.value=teachingDefaults[l.format]||'';a.oninput();if(a.hidden)f.querySelector('[data-edit=prep]').click()
- }
- f.onsubmit=e=>{e.preventDefault();try{const s=structuredClone(data.state),r=library(s).lectures.find(x=>x.internalId===l.internalId);if(!r)throw Error('Record not found');for(const [k] of fields)if(f.elements[k].value!==String(l[k]||'').replace(/\r\n?/g,'\n'))r[k]=f.elements[k].value;temporaryCommit(s);d.close()}catch(err){alert(err.message)}}}
+ f.onsubmit=e=>{e.preventDefault();try{const s=structuredClone(data.state),r=library(s).lectures.find(x=>x.internalId===l.internalId);if(!r)throw Error('Record not found');for(const [k] of fields)if(f.elements[k].value!==initial[k])r[k]=f.elements[k].value;temporaryCommit(s);d.close()}catch(err){alert(err.message)}}}
 
 })();
