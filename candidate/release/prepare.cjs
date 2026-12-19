@@ -42,6 +42,13 @@ end $$;`);
  sql=once(sql,'  update wsu_v2.head set published=h.rev,ics=payload->>\'ics\' where singleton = true;',`  perform wsu_v2.sync_feed(prev,h.token,false);
   update wsu_v2.head set published=h.rev where singleton=true;`);
  sql=once(sql,'  update wsu_v2.head set token=gen_random_uuid()::text where singleton = true;', '  perform wsu_v2.sync_feed(null,h.token,true);');
+ sql=once(sql,'grant execute on function public.wsu_v2_request(text,jsonb) to authenticated;', 'revoke all on function public.wsu_v2_request(text,jsonb) from authenticated;');
+ sql=once(sql,"if actor is null then","if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then");
+ sql=once(sql,"perform wsu_v2.check_schedule(prev,true);",`perform wsu_v2.check_schedule(prev,true);
+  if exists(select 1 from (values(1),(2)) as years(y) where
+    (select count(*) from jsonb_array_elements(prev->'events') e
+     where (e->>'year')::int=y and e->>'kind'='General education' and e->>'format'='PE')<>5)
+    then raise exception 'Five workshops required in each academic year';end if;`);
  return {web,sql:sql+'\ncommit;\n'};
 }
 function initialize(raw,admin){
@@ -55,6 +62,10 @@ do $load$
 declare legacy public.scheduler_state%rowtype; incoming jsonb:=${literal({...state,revision:1})};
 begin
  select * into strict legacy from public.scheduler_state where id=1 for update;
+ if not exists(select 1 from wsu_v2.legacy_guard g join wsu_v2.head h using(singleton)
+    where g.revision=legacy.revision and h.token=legacy.feed_token::text
+    and g.published_digest=md5(coalesce(legacy.published::text,'null')))
+   then raise exception 'Legacy state changed since preparation';end if;
  if legacy.draft is distinct from ${literal(raw)} then raise exception 'Legacy draft changed'; end if;
  if not exists(select 1 from public.scheduler_members m join auth.users u on u.id=m.user_id
  where m.user_id='${admin}' and m.role='editor' and u.email_confirmed_at is not null) then raise exception 'Confirmed editor required';end if;
@@ -67,6 +78,7 @@ begin
  update wsu_v2.head set rev=1 where singleton and rev=0;
  if not found then raise exception 'Not an empty target'; end if;
 end $load$;
+${read('release/activate.sql')}
 commit;`;
 }
 module.exports={build,initialize};
