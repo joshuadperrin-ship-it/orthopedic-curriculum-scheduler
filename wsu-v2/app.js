@@ -461,7 +461,7 @@ function drawMonth() {
     end +
     '" value="' +
     month +
-    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
+    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="customCalendarButton">Custom calendars</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="ics()">ICS</button><button onclick="navigate(\'admin\')">Cycle & team</button></div><p>' +
     a.filter((e) => e.kind === EDU).length +
     " assigned · " +
     missing.length +
@@ -545,6 +545,10 @@ function drawMonth() {
     drawMonth();
   };
   panel.querySelector("input").onchange = (e) => jump(e.target.value);
+  $("customCalendarButton").onclick=()=>attempt(async()=>{
+    if(!window.openCustomCalendars) await import("./custom/custom.js");
+    await window.openCustomCalendars();
+  });
   $("annualButton").onclick=()=>annualPlanning(yearOf(month+"-01",s.start));
   $("backMonth").disabled=month===start;
   $("nextMonth").disabled=month===end;
