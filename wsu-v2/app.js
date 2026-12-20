@@ -1014,6 +1014,33 @@ const traumaGuides={
       "prep": "Orthobullets  /  Knee Dislocation https://www.orthobullets.com/trauma/1043/knee-dislocation\nVascular assessment  /  Physical examination and ABI after knee dislocation https://pmc.ncbi.nlm.nih.gov/articles/PMC4868171/\nOptional textbook  /  Rockwood and Green’s Fractures in Adults, 10th ed., ch. 61–65",
       "recommendedLiterature": "Mills et al. (2004)  /  Ankle-brachial index after knee dislocation https://pubmed.ncbi.nlm.nih.gov/15211135/\nSPRINT (2008)  /  How does an open fracture affect the reaming discussion? https://pubmed.ncbi.nlm.nih.gov/19047701/\nUK FixDT (2017)  /  Which fracture patterns were included? https://pubmed.ncbi.nlm.nih.gov/29136444/\nRODEO (2021)  /  When is screw removal warranted? https://pubmed.ncbi.nlm.nih.gov/34719269/\nWAX (2024)  /  Who was eligible for earlier loading? https://pubmed.ncbi.nlm.nih.gov/38848738/\nSirkin et al. (1999)  /  What determines the timing of definitive pilon fixation? https://pubmed.ncbi.nlm.nih.gov/10052780/"
     }
+  },
+  "conference:TR-29": {
+    "title": "Proximal Humerus Fractures",
+    "fields": {
+      "objectives": "Identify the head, shaft and tuberosities on shoulder imaging. Relate cuff insertions, the axillary nerve and circumflex vessels to displacement and surgical risk.\nApply Neer and AO/OTA criteria. Distinguish surgical neck injuries from anatomic neck fractures, head splits and fracture-dislocations.\nUse the medial hinge, metaphyseal extension and fracture pattern to estimate head ischemia. Explain why this estimate cannot establish future osteonecrosis.\nChoose observation, fixation or arthroplasty using stability, bone quality, baseline function and patient goals. Explain which injuries fall outside PROFHER.\nPlan management of greater and lesser tuberosity fragments. Compare nails with locking plates and explain how reduction and medial support affect fixation.\nCompare hemiarthroplasty with reverse shoulder arthroplasty. Evaluate varus collapse, joint penetration by screws, fixation failure and osteonecrosis.",
+      "oite": "Neer counts displaced parts, not fracture lines. The classic criteria are over 1 cm of separation or over 45 degrees of angulation.\nMedial extension under 8 mm and a disrupted hinge raise concern for head ischemia.\nThe greater tuberosity tends to displace posterosuperiorly. Subscapularis pulls the lesser tuberosity medially.\nHemiarthroplasty relies on tuberosity healing. Reverse arthroplasty requires deltoid function.",
+      "prep": "Orthobullets  /  Proximal Humerus Fractures https://www.orthobullets.com/trauma/1015/proximal-humerus-fractures\nOTA Core Curriculum  /  Upper extremity fracture lectures https://education.ota.org/core-curriculum-lectures-upperextremity\nOptional textbook  /  Rockwood and Green’s Fractures in Adults, 10th ed., ch. 36",
+      "recommendedLiterature": "Hertel et al. (2004)  /  Predictors of humeral head ischemia https://pubmed.ncbi.nlm.nih.gov/15220884/\nPROFHER (2015)  /  Surgery versus nonsurgical care for displaced surgical neck injuries https://pubmed.ncbi.nlm.nih.gov/25756440/\nPROFHER (2017)  /  Five-year functional outcomes https://pubmed.ncbi.nlm.nih.gov/28249980/\nDelPhi (2020)  /  Reverse arthroplasty versus plate fixation at two years https://pubmed.ncbi.nlm.nih.gov/31977825/\nNITEP (2023)  /  Locking plate, hemiarthroplasty or nonoperative care in older adults https://pubmed.ncbi.nlm.nih.gov/38015877/\nDelPhi (2024)  /  Five-year comparison of reverse arthroplasty and plate fixation https://pubmed.ncbi.nlm.nih.gov/39303024/"
+    }
+  },
+  "conference:TR-30": {
+    "title": "Humeral Shaft Fractures",
+    "fields": {
+      "objectives": "Classify a shaft fracture by level and morphology. Predict displacement from the deltoid, pectoralis major and rotator cuff insertions.\nAssess length, alignment and rotation. Select candidates for functional bracing and describe the clinical and radiographic signs that should prompt reconsideration.\nCompare the tradeoffs of bracing and surgery, including early function, nonunion, crossover to surgery and long-term disability.\nChoose among open plating, minimally invasive plate osteosynthesis and intramedullary nailing. Match the approach to fracture location and identify the radial nerve at risk.\nDocument motor and sensory findings before and after manipulation. Distinguish a primary radial palsy from a new deficit after reduction or fixation.\nExplain when observation, further investigation or nerve exploration is appropriate. Evaluate persistent fracture motion, symptomatic malunion and implant failure.",
+      "oite": "Common bracing limits are about 20 degrees of anterior angulation, 30 degrees of coronal angulation and 3 cm of shortening. Assess rotation separately.\nA Holstein–Lewis fracture is a distal-third spiral injury near the radial nerve at the lateral intermuscular septum.\nTest wrist, finger and thumb extension and sensation in the first dorsal web space. Repeat after splinting.\nPrimary palsy in a closed injury often recovers. An open fracture with palsy raises concern for nerve disruption.",
+      "prep": "Orthobullets  /  Humeral Shaft Fractures https://www.orthobullets.com/trauma/1016/humeral-shaft-fractures\nEFORT Open Reviews  /  Humeral shaft fractures and radial nerve management https://pmc.ncbi.nlm.nih.gov/articles/PMC7845564/\nOptional textbook  /  Rockwood and Green’s Fractures in Adults, 10th ed., ch. 37",
+      "recommendedLiterature": "Sarmiento et al. (2000)  /  Functional bracing of humeral shaft fractures https://pubmed.ncbi.nlm.nih.gov/10761938/\nShao et al. (2005)  /  Radial nerve palsy and recovery https://pubmed.ncbi.nlm.nih.gov/16326879/\nFISH (2020)  /  Plate fixation versus functional bracing https://pubmed.ncbi.nlm.nih.gov/32396179/\nHUMMER (2022)  /  Prospective cohort comparing operative and nonoperative care https://pubmed.ncbi.nlm.nih.gov/35138426/\nHumeral Shaft Fracture Fixation trial (2025)  /  Early functional recovery after surgery versus bracing https://pubmed.ncbi.nlm.nih.gov/40136271/"
+    }
+  },
+  "conference:TR-31": {
+    "title": "Distal Humerus and Olecranon Fractures",
+    "fields": {
+      "objectives": "Use AO/OTA criteria to distinguish extra-articular, partial articular and complete articular distal humerus injuries. Map both columns and the joint fragments on CT.\nChoose a triceps-sparing exposure or olecranon osteotomy. Weigh visualization against osteotomy morbidity and plan ulnar nerve protection.\nReconstruct the articular block and connect it to the shaft. Compare parallel and orthogonal plates, distal screw purchase and supracondylar compression.\nFor an older patient with comminution, assess reconstructibility, bone stock and functional demands before choosing fixation or total elbow arthroplasty.\nApply the Mayo classification to olecranon fractures. Assess extensor continuity and elbow stability, then compare tension-band wiring, plate fixation and nonoperative care.\nPlan protected motion and assess stiffness, ulnar neuropathy, nonunion, symptomatic implants and loss of fixation.",
+      "oite": "AO/OTA 13-B retains part of the articular surface in continuity with the shaft. In 13-C the entire joint is separated.\nMayo II olecranon fractures are displaced but stable. Mayo III injuries have ulnohumeral instability.\nA simple transverse olecranon fracture can accept a tension band. Comminution compromises the compression mechanism.\nA functional fibrous nonunion may be acceptable in selected low-demand older adults with a stable elbow.",
+      "prep": "Orthobullets  /  Distal Humerus Fractures https://www.orthobullets.com/trauma/1017/distal-humerus-fractures\nOrthobullets  /  Olecranon Fractures https://www.orthobullets.com/trauma/1022/olecranon-fractures\nOptional textbook  /  Rockwood and Green’s Fractures in Adults, 10th ed., ch. 39 and 41",
+      "recommendedLiterature": "O’Driscoll (2005)  /  Principles of stable distal humerus fixation https://pubmed.ncbi.nlm.nih.gov/15726080/\nMcKee et al. (2009)  /  Fixation versus total elbow arthroplasty in older adults https://pubmed.ncbi.nlm.nih.gov/18823799/\nDuckworth et al. (2017)  /  Olecranon plating versus tension-band wiring https://pubmed.ncbi.nlm.nih.gov/28763412/\nDuckworth et al. (2017)  /  Operative versus nonoperative care in older adults https://pubmed.ncbi.nlm.nih.gov/28663405/\nSOFIE (2025)  /  Displaced olecranon fractures in older adults with stable elbows https://pubmed.ncbi.nlm.nih.gov/39787259/\nRandomized trial (2025)  /  Tension bands versus precontoured olecranon plates https://pubmed.ncbi.nlm.nih.gov/40644505/"
+    }
   }
 };
 function values(l){
@@ -1049,9 +1076,16 @@ function links(text){
 function sources(l){
  return originalFields.filter(([k])=>String(l[k]||'').trim()).map(([k,t])=>'<details><summary>'+t+'</summary>'+outline(k==='detail'?String(l[k]).replace(/ \| /g,'\n').replace(/; /g,'\n'):l[k])+'</details>').join('')
 }
-function reader(l){
+function guideSections(l){
  const v=values(l);
- return '<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+fields.map(([k,t])=>v[k].trim()?'<section><h3>'+t+'</h3>'+(k==='oite'?'<small>Study priorities selected for resident review. No official exam frequency is implied.</small>':'')+links(v[k])+'</section>':'').join('')+sources(l)
+ return fields.map(([k,t])=>v[k].trim()?'<section><h3>'+t+'</h3>'+(k==='oite'?'<small>Study priorities selected for resident review. No official exam frequency is implied.</small>':'')+links(v[k])+'</section>':'').join('')
+}
+function guideFile(l){
+ const heading=esc(l.id+' — '+l.title)
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;;style-src &#39;unsafe-inline&#39;"><title>'+heading+'</title>'+css+'<style>body{max-width:800px;margin:2em auto;padding:0 4%}a{color:#006342}h1{font-size:1.45em} @media print{body{margin:0;padding:0}.wsuRead{font:10pt/1.22 Arial}.wsuRead li{padding:2px 6px;break-inside:avoid}.wsuRead section{padding:5px 0}.wsuRead h3{font-size:12pt;break-after:avoid}.wsuRead small{font-size:8pt}}</style><body><main class="wsuRead"><strong>WRIGHT STATE ORTHOPAEDICS</strong><h1>'+heading+'</h1><p>'+esc(formats[l.format]||l.format)+'</p>'+guideSections(l)+'</main></body></html>'
+}
+function reader(l){
+ return (guideSections(l)?'<button type="button" data-download-guide>Download guide (HTML)</button> ':'')+'<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+guideSections(l)+sources(l)
 }
 function filter(box){
  let input=box.querySelector('input')
@@ -1071,6 +1105,8 @@ function filter(box){
 details=function(id){
  const l=SEED.lectures.find(x=>x.id===id);if(!l)return;
  let d=modal(l.id+' — '+l.title,css+'<div class="wsuRead"><p>'+esc([formats[l.format]||l.format,l.block].filter(Boolean).join(' · '))+'</p>'+reader(l)+'</div>')
+ const save=d.querySelector('[data-download-guide]')
+ if(save)save.onclick=()=>download(l.id+'-guide.html',guideFile(l),'text/html;charset=utf-8')
  filter(d.querySelector('.wsuRead'))
 }
 const originalEditor=teachingContent;
