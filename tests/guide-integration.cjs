@@ -13,13 +13,16 @@ class Element {
  replaceChildren(...items){this.children=items;this.textContent=''}
  setAttribute(k,v){this[k]=v}
  addEventListener(){} focus(){}
+ after(){} before(){} prepend(...items){this.children.unshift(...items)} insertAdjacentHTML(){} classList={toggle(){}}
+ querySelectorAll(){return []}
  get options(){return this.children}
 }
 const nodes={};
-const document={createElement:()=>new Element(),getElementById:id=>nodes[id]};
+const document={documentElement:{dataset:{}},createElement:()=>new Element(),getElementById:id=>nodes[id]};
 for(const id of html.matchAll(/id="([^"]+)"/g))nodes[id[1]]=new Element();
+for(const id of ['planner','backMonth','nextMonth','undoDraft','annualButton','customCalendarButton'])nodes[id]=new Element();
 const context=vm.createContext({document,assert,structuredClone,TextEncoder,console,Option:class{constructor(label,value){this.value=value}}});
-const parts=[read('wsu-v2/seed.js'),read('wsu-v2/engine.js'),read('wsu-v2/rules.js'),line('function integrationChecks('),between(html,'function integrationAudit()','\n}\n').concat('}'),line('let data=null'),between(html,'const original=structuredClone(SEED)','function snapshot('),line('function library(s)'),line('const phase2Fields='),line('function phase2Merge('),line('const specialtyList='),line('function specialtyName('),line('function specialtyFor('),line('function validatePreferences('),between(html,'function atomicRenumber(','function applyBulk('),between(html,'function bulkPlan(','function validateRenumbering('),between(html,'const browseOpen=','const teachingDefaults='),between(html,'function matchesGuideSearch','function dashboard()'),between(app,'function findSession()','function drawMonth()'),app.slice(app.indexOf('/* Conference reader'))];
+const parts=[read('wsu-v2/seed.js'),read('wsu-v2/engine.js'),read('wsu-v2/rules.js'),line('function integrationChecks('),between(html,'function integrationAudit()','\n}\n').concat('}'),line('let data=null'),between(html,'const original=structuredClone(SEED)','function snapshot('),line('function library(s)'),line('const phase2Fields='),line('function phase2Merge('),line('const specialtyList='),line('function specialtyName('),line('function specialtyFor('),line('function validatePreferences('),between(html,'function atomicRenumber(','function applyBulk('),between(html,'function bulkPlan(','function validateRenumbering('),between(html,'const browseOpen=','const teachingDefaults='),between(html,'function matchesGuideSearch','function dashboard()'),between(app,'function residentView()','function status()'),between(app,'function findSession()','function drawMonth()'),between(app,'function drawMonth()','function moveSession(').replace('function drawMonth()', 'function renderForRole()'),app.slice(app.indexOf('/* Conference reader'))];
 const tests=()=>{
  const m=IdentityMigration.migrate({curriculum:{lectures:original.lectures,blocks:original.blocks,archive:[]},schedule:{start:2027,events:original.template}});
  const orig=phase2Merge({...m.schedule,curriculum:m.curriculum}).s;
@@ -66,6 +69,30 @@ const tests=()=>{
   input.value='FIDELITY 24369076';input.oninput();assert.equal(res.children.length,1);
   res.children[0].children[0].onclick();assert.equal(selected.id,'SM-JC-01');
   input.value='unmatched-example-string';input.oninput();assert.equal(status.textContent,'No matching sessions');
+  const allText=n=>[n.textContent,...n.children.flatMap(allText)];
+  for(const access of ['viewer','guest','editor','admin']){
+   role=access;const readOnly=residentView();
+   assert.equal(readOnly,['viewer','guest'].includes(role))
+   document.documentElement.dataset.access=readOnly?'read':'edit';
+   clearBrowse('library');const buttons=allText($('spec-library'));
+   assert.equal(buttons.includes('Edit'),!readOnly);
+   assert.equal(buttons.includes('Teaching content'),!readOnly);
+   assert(buttons.includes('Exam checklist'));
+   assert.equal(allText($('spec-blocks')).includes('View conferences'),readOnly);
+   month=state.events.find(e=>e.id==='SM-JC-01').date.slice(0,7);
+   for(agendaMode of [true,false]){
+    const grid=document.createElement(),bar=document.createElement();
+    $('planner').querySelector=k=>k==='.bar'?bar:k==='.grid'?grid:document.createElement();
+    renderForRole();
+    const card=grid.children.flatMap(row=>row.children).find(n=>n.innerHTML?.includes('SM-JC-01'));
+    assert(card);assert.equal(typeof card.parent.ondrop,readOnly?'undefined':'function');
+    if(readOnly){assert.equal(card.draggable,false);dialog=null;card.onclick();assert(dialog.html.includes('guideDate'))}
+    else{selected=null;card.onclick();assert.equal(selected.id,'SM-JC-01')}
+   }
+  }
+  details('SM-JC-01');assert(dialog.html.includes('guideDate'));
+  assert(dialog.html.includes('data-jump="recommendedLiterature"'));
+  assert(!dialog.html.includes('data-jump="oite"'));
   assert.equal(JSON.stringify(state),baseline);
   const l=SEED.lectures.find(x=>x.id==='SM-JC-01');
   l.recommendedLiterature='Instructor-specific reading';
@@ -76,7 +103,7 @@ const tests=()=>{
  }
 };
 vm.runInContext([ ...parts, `
-var details,teachingContent,formats={},saved,dialog,selected,month;
+var agendaMode=false,changed=false,undoStack=[],reviewUnsaved=()=>{},role="admin",details,teachingContent,formats={},saved,dialog,selected,month;
 function drawMonth(){} function sessionPanel(e){selected=e}
 function download(name,body){saved={name,body}}
 function modal(title,html){
