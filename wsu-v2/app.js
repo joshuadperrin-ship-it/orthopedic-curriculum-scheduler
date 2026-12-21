@@ -21,7 +21,7 @@ function reviewDraft(from,to,title,applyLabel,applyFn){
 }
 function reviewUnsaved(){
  if(!savedDraft)return;
- reviewDraft(savedDraft,integrationBackup().schedule,"Changes since "+(rev?"revision "+rev:"opening the template"),"Save draft",storeDraft);
+ reviewDraft(savedDraft,integrationBackup().schedule,"Changes since "+(rev?"revision "+rev:"opening the template"),"Save changes",storeDraft);
 }
 function showLogin(){
   navigate("admin");
@@ -29,27 +29,64 @@ function showLogin(){
   $("email").scrollIntoView({block:"center"});
 }
 function residentView(){return role==="guest"||role==="viewer"}
-function status() {
-  document.documentElement.dataset.access=residentView()?"read":"edit";
-  const guest=role==="guest";
-  $("schedulerLogin").hidden=!guest;
-  const save=document.querySelector('[onclick="storeDraft()"]');
-  save.disabled=saving;
-  save.textContent=saving?"Saving…":"Save draft";
-  if($("checkChanges"))$("checkChanges").hidden=!changed||guest;
-  $("statusLine").setAttribute("role","status");
-  document.querySelector('[onclick="storeDraft()"]').hidden=guest||role==="viewer";
-  document.querySelector('[onclick="historyPanel()"]').hidden=guest;
-  if(guest){
-    $("statusLine").textContent="Preview only · Sign in to load your saved schedule";
-    return;
-  }
-  $("statusLine").textContent =
-    (offline
-      ? "Offline · browser storage"
-      : account + " · " + role + " · shared schedule") +
-    (rev ? "  /  revision " + rev : "  /  No saved draft yet") +
-    (changed ? " · Unsaved changes" : "");
+let publishedRev, publishing=false;
+function scheduleStatus(){
+ if(role==="guest")return "Preview only";
+ if(saving)return "Saving…";
+ if(publishing)return "Publishing…";
+ if(changed)return "Unsaved changes";
+ if(!rev)return "No saved draft";
+ if(offline)return "Saved on this device";
+ if(publishedRev===undefined)return "Saved · Publication status unavailable";
+ if(publishedRev===null)return "Saved · No linked publication";
+ return rev===publishedRev?"Saved and published":"Saved · Unpublished changes";
+}
+function status(){
+ const guest=role==="guest",read=residentView();
+ document.documentElement.dataset.access=read?"read":"edit";
+ $("schedulerLogin").hidden=!guest;
+ $("profileMenu").hidden=guest;
+ $("profileInfo").textContent=offline?"Browser storage":account+" · "+role;
+ $("profileLogout").hidden=offline;
+ $("saveAction").hidden=read;
+ $("saveAction").disabled=saving||publishing||(!changed&&!!rev);
+ $("publishAction").hidden=role!=="admin"||offline;
+ $("publishAction").disabled=saving||publishing||changed||!rev||publishedRev===rev;
+ $("historyAction").hidden=read;
+ if($("checkChanges"))$("checkChanges").hidden=!changed||read;
+ $("statusLine").textContent=scheduleStatus();
+ $("statusLine").dataset.state=changed?"dirty":publishedRev===rev&&rev?"live":"draft";
+ $("revisionInfo").textContent=read?"":(rev?"Saved revision "+rev:"No saved revision")+
+ (offline?"":publishedRev==null?(publishedRev===null?" · Existing feed has no linked revision.":" · Publication status unavailable."):" · Published revision "+publishedRev);
+}
+function summarizeSave(from,to){
+ if(!from)return "Initial schedule";
+ const counts=new Map();
+ const add=k=>counts.set(k,(counts.get(k)||0)+1);
+ for(const {group,changes} of draftDiff(from,to)){
+  const first=changes[0];
+  if(group==="Calendar"){
+   if(/^Added|^Removed/.test(first))add(first.startsWith("Added")?"Events added":"Events removed");
+   else {
+    if(changes.some(x=>x.startsWith("date ·")))add("Events moved");
+    if(changes.some(x=>x.startsWith("presenter ·")))add("Presenter changes");
+    if(changes.some(x=>! /^(date|presenter) ·/.test(x)))add("Other event edits");
+   }
+  }else if(group==="Curriculum")add(/^Added/.test(first)?"Conferences added":/^Removed/.test(first)?"Conferences removed":"Conferences edited");
+  else add(group);
+ }
+ return [...counts].map(([k,n])=>k+" "+n).join(" · ")||"No schedule changes";
+}
+function storeDraft(){
+ editor();
+ if(saving||publishing)return;
+ const version=editNumber,summary=summarizeSave(rev?savedDraft:null,integrationBackup().schedule);
+ const d=modal("Save changes",'<p>'+esc(summary)+'</p><label>Save description (optional)<br><input maxlength="180" style="width:100%" placeholder="Finalized January trauma block"></label><p>'+(offline?'Saves a local copy in this browser.':'Updates the shared draft only. Calendar subscribers will see changes after publication.')+'</p><button class="primary">Save changes</button>');
+ d.querySelector(".primary").onclick=()=>attempt(()=>{
+  check(version===editNumber,"Draft changed. Review it again.");
+  const note=d.querySelector("input").value.trim();
+  d.close();return saveRevision(note,summary);
+ });
 }
 function dirty() {
   editNumber++;
@@ -203,6 +240,7 @@ async function startApp() {
       for(const el of accountBox.querySelectorAll("input,button"))el.hidden=!["logout()","feedLink()","legend()"].includes(el.getAttribute("onclick"));
     }
   }
+  publishedRev=v.published;
   rev = v.rev || 0;
   let initial = snapshot({
     start: 2027,
@@ -243,7 +281,7 @@ async function startApp() {
   $("page-exports").insertAdjacentHTML(
     "afterbegin",
     residentView() ? '<button onclick="ics()">Download ICS</button><button onclick="exportIt()">Schedule CSV</button>' :
-    '<button onclick="ics()">Download ICS</button><button onclick="ics(true)">Private ICS with notes</button><button onclick="exportIt()">Schedule CSV</button><button onclick="historyPanel()">Restore backup</button>',
+    '<button onclick="ics()">Download ICS</button><button onclick="ics(true)">Private ICS with notes</button><button onclick="exportIt()">Schedule CSV</button>',
   );
   if (role==="guest") {
     $("team").textContent="Sign in with your existing scheduler account.";
@@ -260,10 +298,10 @@ async function startApp() {
   $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
 }
-function storeDraft() {
+function saveRevision(note,summary) {
   return attempt(async () => {
     editor();
-    if(saving)return;
+    if(saving||publishing)return;
     saving=true;status();
     const version=editNumber;
     try {
@@ -283,10 +321,10 @@ function storeDraft() {
       );
       localStorage.setItem(
         key,
-        JSON.stringify({ rev: rev + 1, state: s, previous: prior.state }),
+        JSON.stringify({rev:rev+1,state:s,history:[{rev:rev+1,state:s,at:new Date().toISOString(),note,summary},...(prior.history||[prior.state,prior.previous].filter(Boolean).map(state=>({rev:state.revision,state})))].slice(0,5)}),
       );
     } else {
-      const result = await request("save", { rev, state: s });
+      const result = await request("save", { rev, state: s, note, summary });
       check(
         result?.rev === s.revision,
         "Unexpected save revision. Reload after exporting your work.",
@@ -353,59 +391,50 @@ function users() {
       });
   });
 }
-function historyPanel() {
-  attempt(async () => {
-    let local = offline && JSON.parse(localStorage.getItem(key) || "{}");
-    let list = offline
-      ? local.previous
-        ? [{ rev: rev - 1, name: "Previous save" }]
-        : []
-      : await request("history");
-    let d = modal(
-      "Backup and recovery",
-      '<button onclick="backup()">Download current JSON</button><p>Restore into the draft. Save separately to commit.</p><input type=file accept=".json"><div>' +
-        list
-          .map(
-            (x) =>
-              '<p><button data-rev="' +
-              x.rev +
-              '">Restore r' +
-              x.rev +
-              "</button> " +
-              esc(x.name) +
-              " " +
-              esc(x.at) +
-              "</p>",
-          )
-          .join("") +
-        "</div>",
-    );
-    function restore(v) {
-      editor();
-      let row = Array.isArray(v) && v.length === 1 ? v[0] : v;
-      let s = row.schedule || row.draft || row;
-      check(s.curriculum && s.events, "Missing curriculum or schedule");
-      const migrated=IdentityMigration.migrate({curriculum:s.curriculum,schedule:s});
-      const next=migrated.schedule;next.curriculum=migrated.curriculum;
-      validate(next);
-      reviewDraft(integrationBackup().schedule,next,"Review recovery · "+next.start+"–"+(next.start+2),"Restore into draft",()=>{
-        temporaryCommit(next,true);d.close();navigate("schedule");
-      });
-    }
-    d.querySelector("input").onchange = (e) =>
-      attempt(async () => restore(JSON.parse(await e.target.files[0].text())));
-    d.querySelectorAll("[data-rev]").forEach(
-      (b) =>
-        (b.onclick = () =>
-          attempt(async () =>
-            restore(
-              offline
-                ? local.previous
-                : await request("history/" + b.dataset.rev),
-            ),
-          )),
-    );
+function historyPanel(){
+ attempt(async()=>{
+  editor();
+  const local=offline&&JSON.parse(localStorage.getItem(key)||"{}");
+  const list=offline?(local.history||[local.state,local.previous].filter(Boolean).map(s=>({rev:s.revision,state:s}))):await request("history");
+  if(!offline&&list.length){publishedRev=list[0].published;status()}
+  const d=modal("Backup and recovery",'<button onclick="backup()">Download current JSON</button><p>Preview a saved schedule or compare it with your current draft. Restoring replaces unsaved work. Save separately to create a new revision.</p><label>Review a JSON backup <input type=file accept=".json"></label><div class="historyRows"></div>');
+  function review(s,restore,label){
+   check(s?.curriculum&&Array.isArray(s.events),"Missing curriculum or schedule");
+   const migrated=IdentityMigration.migrate({curriculum:s.curriculum,schedule:s});
+   const next=migrated.schedule;next.curriculum=migrated.curriculum;
+   validate(next);
+   reviewDraft(integrationBackup().schedule,next,label+" · Current → selected","Restore into draft",restore?()=>{
+    check(!saving&&!publishing,"Wait for the current operation to finish.");
+    temporaryCommit(next,true);d.close();navigate("schedule");
+   }:null);
+  }
+  d.querySelector("input").onchange=e=>attempt(async()=>{
+   if(!e.target.files.length)return;
+   const raw=JSON.parse(await e.target.files[0].text()),row=Array.isArray(raw)?raw[0]:raw;
+   review(row.schedule||row.draft||row,true,"Backup");
   });
+  for(const x of list){
+   const row=document.createElement("section"),label="Revision "+x.rev;
+   const date=x.at?new Date(x.at).toLocaleString("en-US",{timeZone:"America/New_York",dateStyle:"medium",timeStyle:"short"})+" ET":"";
+   row.innerHTML='<b>'+label+(x.rev===rev?' · Loaded':'')+(x.rev===publishedRev?' · Published':'')+'</b><p>'+esc([date,x.name].filter(Boolean).join(" · "))+'</p>'+
+    (x.note?'<p><strong>'+esc(x.note)+'</strong></p>':'')+'<p>'+esc(x.summary||"Earlier save · Use Compare for details")+'</p>';
+   for(const action of ["Preview","Compare","Restore"]){
+    const b=document.createElement("button");b.textContent=action;
+    b.onclick=()=>attempt(async()=>{
+     const s=offline?x.state:await request("history/"+x.rev);
+     if(!d.open)return;
+     if(action!=="Preview")return review(s,action==="Restore",label);
+     const events=[...s.events].sort((a,b)=>a.date.localeCompare(b.date));
+     const p=modal(label+" · Read-only preview",'<p>'+s.curriculum.lectures.length+' conferences · '+s.curriculum.blocks.length+' blocks</p><label>Filter by date, ID, title or presenter <input type=search></label><ol></ol>');
+     const input=p.querySelector("input");
+     input.oninput=()=>{p.querySelector("ol").innerHTML=events.map(e=>[e.date,e.id,e.title||e.kind,e.presenter].filter(Boolean).join(" · ")).filter(line=>line.toLowerCase().includes(input.value.toLowerCase())).map(line=>'<li>'+esc(line)+'</li>').join("")};
+     input.oninput();
+    });
+    row.append(b);
+   }
+   d.querySelector(".historyRows").append(row);
+  }
+ });
 }
 function roll() {
   attempt(() => {
@@ -801,12 +830,16 @@ function ics(includeNotes=false) {
 }
 function publish() {
   attempt(async () => {
-    check(!saving && !changed && rev, "Finish saving the draft first");
+    check(role==="admin" && !publishing && !saving && !changed && rev, "Finish saving the draft first");
     validate(data.state, true);
     const count = data.state.events.filter(e=>!["No conference","Reserve","Open",LAB].includes(e.kind)).length;
     if (confirm("Publish " + count + " events from revision " + rev + "?\n\nAnyone with the subscription link can see titles, times, conference IDs and presenters. Internal notes and undated lab times are excluded.")) {
-      await request("publish", { rev });
-      feedLink();
+      publishing=true;status();
+      try {
+        const result=await request("publish",{rev});
+        check(result?.rev===rev,"Publication unconfirmed. Refresh to verify.");
+        publishedRev=rev;
+      } finally { publishing=false;status() }
     }
   });
 }
@@ -840,7 +873,7 @@ function annualPlanning(year=1) {
  const d=modal("Annual planning",`
  <div class="annual">
  <nav>${[1,2].map(n=>'<button data-year="'+n+'" class="'+(year===n?'primary':'')+'">'+(source.start+n-1)+'–'+(source.start+n)+'</button>').join('')}</nav>
- <p>Changes apply to the selected year. Review the proposal before applying it to the draft, then use Save draft.</p>
+ <p>Changes apply to the selected year. Review the proposal before applying it to the draft, then use Save changes.</p>
  <details><summary>Physical exam workshops · ${workshops.length} of ${WORKSHOP_TARGET}</summary>
  ${workshops.map(e=>'<p>'+esc(e.date+' · '+e.title)+'</p>').join('')}</details>
  <section>
