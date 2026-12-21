@@ -87,3 +87,36 @@
 .changeList{margin:10px 0;border:1px solid #c8ddd0;border-radius:8px;overflow-wrap:anywhere;padding:10px}
 .changeList summary{cursor:pointer;color:var(--deep);font-weight:700}
 .changeList p{border-top:1px solid #e1ece4;padding-top:8px}
+
+[hidden]{display:none!important}
+html[data-access="read"] :is([data-editor-only],#identity-audit,#page-schedule>#planner~*,#page-admin>section:not(#team):not(.accountControls),#page-library>h1+section,#page-blocks>h1+section,#page-labs>h1+section,#exHandoff,#exHandoff~p.muted){display:none!important}
+html[data-access="read"] #planner .slot .teach{cursor:pointer}
+#planner .slot .guideHint{font-weight:650;color:var(--green);margin-top:6px}
+#planner .grid.agenda .slot{grid-template-columns:minmax(95px,15%) minmax(0,1fr)}
+#planner .heading{color:var(--deep);font-size:13px;padding:6px}
+#planner .bar button{min-height:38px}
+.blockGuideList{display:grid;gap:7px}
+.blockGuideList button{text-align:left;white-space:normal}
+.results>div>button[aria-label]{width:auto;min-height:40px;color:var(--deep)}
+dialog{max-width:96vw;overflow-wrap:anywhere}
+dialog::backdrop{background:rgba(0,36,24,.38)}
+dialog h2{line-height:1.25}
+:focus-visible{outline:3px solid #8a5c00;outline-offset:2px}
+@media(max-width:760px){
+ header.brand{flex-wrap:wrap;gap:5px;padding:12px}
+ header.brand>div{flex:1 1 65%}
+ header.brand strong{font-size:16px}
+ .workspace{padding:10px}
+ #planner{padding:9px}
+ #planner .grid.agenda .slot{display:block;padding:8px}
+ #planner .agenda .slot button{margin-bottom:0}
+ #planner .bar{gap:4px}
+ #planner .bar button,.browserow button,dialog button,.nav button{min-height:44px;margin:1px}
+ #planner input[type=month]{min-width:0;max-width:59%}
+ dialog:has(.wsuRead){width:96vw!important;max-height:94dvh!important;padding:14px!important}
+ dialog h2{font-size:19px;margin-top:6px}
+ .wsuRead section{padding:12px 0}
+ .wsuRead .guideJumps button{flex:1 1 43%}
+ .wsuRead input,.browsebar input,.browsebar select{font-size:16px;max-width:100%}
+ .browsebar label,.browserow .actions{max-width:100%}
+}
