@@ -120,3 +120,18 @@ dialog h2{line-height:1.25}
  .wsuRead input,.browsebar input,.browsebar select{font-size:16px;max-width:100%}
  .browsebar label,.browserow .actions{max-width:100%}
 }
+header.brand{flex-wrap:wrap;gap:10px}
+header.brand .saveBar{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:0 1 auto;order:5}
+.saveBar [hidden]{display:none!important}
+#statusLine{font-size:14px;display:inline-flex;align-items:center;gap:7px}
+#statusLine:before{content:"";width:9px;height:9px;border-radius:50%;background:#ffdc86}
+#statusLine[data-state=dirty]:before{background:#ffa692}
+#statusLine[data-state=live]:before{background:#8ff8ab}
+#publishAction{background:#edce85;color:#173625}
+#profileMenu{position:relative;margin-left:auto}
+#profileMenu summary{cursor:pointer;padding:10px}
+#profileMenu>div{position:absolute;right:0;top:100%;z-index:100;width:min(290px,83vw);background:white;color:#174334;box-shadow:0 6px 24px #001c1740;border-radius:10px;padding:16px;overflow-wrap:anywhere}
+.historyRows section{padding:14px 0;border-bottom:1px solid #ccd9d0;overflow-wrap:anywhere}
+.historyRows p{margin:6px 0}
+.historyRows button{margin:4px 8px 0 0}
+@media(max-width:760px){header.brand .saveBar{width:100%;gap:5px}#statusLine{width:100%}.saveBar button,#profileMenu summary{font-size:13px;padding:9px 7px}}
