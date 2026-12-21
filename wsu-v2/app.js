@@ -430,19 +430,52 @@ function reflow(rebuild=false){
   });
 }
 function findSession(){
-  const d=modal("Find a session",'<input type="search" placeholder="ID, title, presenter or date" style="width:100%"><div class="results"></div>');
-  const input=d.querySelector("input"),results=d.querySelector(".results");
+  const d=modal("Find a session",'<input type="search" aria-label="Find a session" placeholder="Search dates, presenters, topics or papers" style="width:100%"><p role="status"></p><div class="results"></div>');
+  const input=d.querySelector("input"), results=d.querySelector(".results"), status=d.querySelector("[role=status]");
+  const lectures=data.state.curriculum.lectures;
+  const byKey=new Map(lectures.map(l=>[l.internalId,l]));
+  const byId=new Map(lectures.map(l=>[l.id,l]));
+  const rows=data.state.events.filter(e=>e.kind!=="No conference").map(e=>{
+    const l=[EDU,LAB].includes(e.kind) && (e.conferenceInternalId?byKey.get(e.conferenceInternalId):byId.get(e.id));
+    const guide=l && curriculumGuide(l);
+    const text=[e.id,e.title,e.presenter,e.kind,e.date,l?.topics,l?.detail,guide?.text].join(" ").toLowerCase();
+    return {e,l,guide,text};
+  }).sort((a,b)=>a.e.date.localeCompare(b.e.date));
+  function action(label,fn){
+    const b=document.createElement("button");
+    b.type="button";b.textContent=label;b.onclick=fn;
+    return b;
+  }
   input.oninput=()=>{
+    const words=input.value.trim().toLowerCase().split(/\s+/);
+    const matches=rows.filter(row=>words.every(w=>row.text.includes(w)));
+    let shown=0;
     results.replaceChildren();
-    const q=input.value.trim().toLowerCase();
-    for(const e of data.state.events.filter(e=>e.kind!=="No conference" &&
-      [e.id,e.title,e.presenter,e.kind,e.date].join(" ").toLowerCase().includes(q)).slice(0,40)){
-      const b=document.createElement("button");
-      b.textContent=e.date+" · "+([EDU,LAB].includes(e.kind)?e.id+" · ":"")+e.title;
-      b.onclick=()=>{d.close();month=e.date.slice(0,7);drawMonth();sessionPanel(e)};
-      results.append(b);
+    function more(){
+      const batch=matches.slice(shown,shown+40);
+      for(const {e,l,guide} of batch){
+        const row=document.createElement("div");
+        row.style.cssText="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px";
+        const jump=action(e.date+" · "+([EDU,LAB].includes(e.kind)?e.id+" · ":"")+e.title,()=>{
+          d.close();month=e.date.slice(0,7);drawMonth();sessionPanel(e);
+        });
+        jump.style.cssText="flex:1 1 220px;text-align:left;white-space:normal";
+        row.append(jump);
+        if(guide?.ready){
+          const read=action(guide.label,()=>details(l.id));
+          read.setAttribute("aria-label",guide.label+" · "+l.id+" "+l.title);
+          row.append(read);
+        }
+        results.append(row);
+      }
+      shown+=batch.length;
+      status.textContent=shown?shown+" of "+matches.length+" sessions":"No matching sessions";
+      if(shown<matches.length){
+        const next=action("Show more",()=>{next.remove();more()});
+        results.append(next);
+      }
     }
-    if(!results.children.length)results.textContent="No matching dates";
+    more();
   };
   input.oninput();input.focus();
 }
@@ -621,8 +654,11 @@ function sessionPanel(e) {
     temporaryCommit(apply(clone(data.state), { type, id: e.id, presenter }));
     d.close();
   }
-  if ([EDU, LAB].includes(e.kind))
-    button("Teaching details", () => details(e.id));
+  if ([EDU, LAB].includes(e.kind)){
+    const l=SEED.lectures.find(x=>e.conferenceInternalId?x.internalId===e.conferenceInternalId:x.id===e.id);
+    const guide=l&&curriculumGuide(l);
+    if(l)button(guide.ready?guide.label:"Teaching details",()=>details(l.id));
+  }
   if (e.kind === "No conference") return;
   if (e.kind === "Reserve" && !fixed(e))
     button("Release reserve", () => {
@@ -743,7 +779,7 @@ function feedLink() {
     );
   });
 }
-startApp().catch((e) => {
+Promise.resolve().then(startApp).catch((e) => {
   navigate("admin");
   $("statusLine").textContent = "Scheduler unavailable";
   $("team").textContent = e.message + " Sign out and reconnect if necessary.";
@@ -831,6 +867,7 @@ function annualPlanning(year=1) {
 
 ;
 /* Conference reader and teaching editor */
+var curriculumGuide;
 (function(){
 const fields=[['objectives','Learning objectives'],['oite','High-yield OITE concepts'],['prep','Recommended resident preparation'],['recommendedLiterature','Landmark literature']];
 const originalFields=[['topics','Original teaching topics'],['literature','Original literature'],['detail','Original source description'],['labs','Laboratories'],['applications','Clinical applications'],['facultyInstructions','Faculty instructions'],['agenda','Teaching agenda'],['cases','Cases'],['equipment','Equipment']];
@@ -839,6 +876,11 @@ function values(l){
  const defaults=conferenceGuides[l.internalId]?.fields??{};
  return Object.fromEntries(fields.map(([k])=>[k,String(l[k]??defaults[k]??'').replace(/\r\n?/g,'\n')]))
 }
+curriculumGuide=function(l){
+ const v=values(l), checklist=maneuversOnly(l);
+ const text=(checklist?[v.objectives]:Object.values(v)).join(' ').trim();
+ return {ready:!!text,text,label:checklist?'Exam checklist':'Open guide'};
+};
 const css=`<style>
 .wsuRead{font:16px/1.55 system-ui;color:#1c3932;overflow-wrap:anywhere}
 .wsuRead h3{font-size:18px;margin:0 0 8px;color:#005638}
