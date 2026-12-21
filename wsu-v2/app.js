@@ -28,7 +28,9 @@ function showLogin(){
   $("email").focus();
   $("email").scrollIntoView({block:"center"});
 }
+function residentView(){return role==="guest"||role==="viewer"}
 function status() {
+  document.documentElement.dataset.access=residentView()?"read":"edit";
   const guest=role==="guest";
   $("schedulerLogin").hidden=!guest;
   const save=document.querySelector('[onclick="storeDraft()"]');
@@ -186,6 +188,21 @@ async function startApp() {
     role = v.role;
     account = v.name || "Signed out";
   }
+  // Choose the local calendar month once. Later navigation stays under user control.
+  month=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit'}).format(new Date());
+  agendaMode=window.matchMedia('(max-width: 760px)').matches;
+  document.documentElement.dataset.access=residentView()?"read":"edit";
+  if(residentView()){
+    document.querySelector('[data-page="admin"]').textContent=role==="guest"?"Sign in":"Account";
+    document.querySelector('#page-admin h1').textContent=role==="guest"?"Sign in":"Account";
+    document.querySelector('#page-schedule h1').textContent="Conference calendar";
+    $("email").parentElement.classList.add('accountControls');
+    document.querySelectorAll('[onclick="manage()"],[onclick="bulkPreview()"],[onclick="backup()"],[onclick="historyPanel()"],[onclick="publish()"],[onclick="ics(true)"],[onclick="integrationHub()"]').forEach(b=>b.hidden=true);
+    const accountBox=$("email").parentElement;
+    if(role==="viewer"){
+      for(const el of accountBox.querySelectorAll("input,button"))el.hidden=!["logout()","feedLink()","legend()"].includes(el.getAttribute("onclick"));
+    }
+  }
   rev = v.rev || 0;
   let initial = snapshot({
     start: 2027,
@@ -219,6 +236,7 @@ async function startApp() {
   }
   $("page-exports").insertAdjacentHTML(
     "afterbegin",
+    residentView() ? '<button onclick="ics()">Download ICS</button><button onclick="exportIt()">Schedule CSV</button>' :
     '<button onclick="ics()">Download ICS</button><button onclick="ics(true)">Private ICS with notes</button><button onclick="exportIt()">Schedule CSV</button><button onclick="historyPanel()">Restore backup</button>',
   );
   if (role==="guest") {
@@ -231,7 +249,7 @@ async function startApp() {
       button.hidden=button.textContent.trim()!=="Sign in";
     }
   }
-  $("team").insertAdjacentHTML("beforeend",'<p><button onclick="annualPlanning()">Annual planning</button> · Chiefs, workshops and OITE</p>');
+  if(!residentView())$("team").insertAdjacentHTML("beforeend",'<p><button onclick="annualPlanning()">Annual planning</button> · Chiefs, workshops and OITE</p>');
   for(const n of [1,2]) $("o"+n).insertAdjacentHTML("afterend",'<label> Y'+n+' review days <input style="width:5em" type="number" id="window'+n+'" value="14" min="1" max="366"></label>');
   $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
@@ -485,7 +503,7 @@ function drawMonth() {
     missing = validate(s),
     start = s.start + "-07",
     end = s.start + 2 + "-06";
-  if (month < start || month > end) month = start;
+  if (month < start) month = start; else if(month > end) month=end;
   let panel = $("planner");
   panel.innerHTML =
     '<div class="bar"><button id="backMonth">‹</button><input type=month min="' +
@@ -502,6 +520,13 @@ function drawMonth() {
     a.filter(fixed).length +
     ' protected · Eastern time</p><p>Auto-schedule fills gaps first. Rebuild can move unlocked sessions. Review every change before applying it.</p><div class="grid"></div>';
   const bar=panel.querySelector(".bar");
+  panel.querySelector("input").setAttribute("aria-label","Conference month");
+  if(residentView()){
+    for(const btn of bar.querySelectorAll('button')){
+      if(!['backMonth','nextMonth','customCalendarButton'].includes(btn.id)&&!['findSession()','ics()'].includes(btn.getAttribute('onclick')))btn.hidden=true;
+    }
+    for(const p of panel.querySelectorAll('p'))p.hidden=true;
+  }
   const toggle=document.createElement("button");
   toggle.textContent=agendaMode?"Month view":"Agenda view";
   toggle.onclick=()=>{agendaMode=!agendaMode;drawMonth()};
@@ -510,10 +535,11 @@ function drawMonth() {
   checkButton.textContent="Review changes";checkButton.hidden=!changed||role==="guest";
   checkButton.onclick=reviewUnsaved;bar.append(checkButton);
   const grid=panel.querySelector(".grid");
+  const records=new Map(s.curriculum.lectures.map(l=>[l.id,l]));
   const visible=a.filter(x=>x.date.startsWith(month)&&!["No conference","Reserve","Open"].includes(x.kind));
   grid.classList.toggle("agenda",agendaMode);
   const caption=document.createElement("div");caption.className="monthCaption";
-  caption.textContent="Academic year "+(s.start+yearOf(month+"-01",s.start)-1)+"–"+(s.start+yearOf(month+"-01",s.start))+" · "+visible.length+" events this month";
+  caption.textContent="Eastern time · Academic year "+(s.start+yearOf(month+"-01",s.start)-1)+"–"+(s.start+yearOf(month+"-01",s.start))+" · "+visible.length+" events this month";
   grid.before(caption);
   if(agendaMode&&!visible.length)grid.textContent="No scheduled events this month.";
   for (let name of ["Monday", "Tuesday", "Wednesday", "Thursday"])
@@ -540,7 +566,7 @@ function drawMonth() {
       if(agendaMode&&!visible.includes(x))continue;
       let b = document.createElement("button");
       b.className = fixed(x) ? "held" : x.kind === EDU ? "teach" : "";
-      b.draggable = x.kind === EDU && !fixed(x) && x.format !== "OR";
+      b.draggable = !residentView() && x.kind === EDU && !fixed(x) && x.format !== "OR";
       b.innerHTML =
         "<small>" +
         esc(
@@ -558,9 +584,16 @@ function drawMonth() {
         b.prepend(time);
       }
       b.ondragstart = (ev) => ev.dataTransfer.setData("text/plain", x.id);
-      b.onclick = () => sessionPanel(x);
+      const record=[EDU,LAB].includes(x.kind)&&records.get(x.id);
+      const guide=record&&curriculumGuide(record);
+      if(residentView()&&guide?.ready){
+        const link=document.createElement("small");
+        link.className="guideHint";link.textContent=guide.label+" →";b.append(link);
+        b.onclick=()=>details(record.id);
+      }else b.onclick=()=>sessionPanel(x);
       box.append(b);
     }
+    if(!residentView()){
     box.ondragover = (ev) => {
       ev.preventDefault();
       box.classList.add("over");
@@ -571,6 +604,7 @@ function drawMonth() {
       box.classList.remove("over");
       moveSession(ev.dataTransfer.getData("text/plain"), e.date);
     };
+    }
     grid.append(box);
   }
   let jump = (m) => {
@@ -659,7 +693,7 @@ function sessionPanel(e) {
     const guide=l&&curriculumGuide(l);
     if(l)button(guide.ready?guide.label:"Teaching details",()=>details(l.id));
   }
-  if (e.kind === "No conference") return;
+  if (residentView() || e.kind === "No conference") return;
   if (e.kind === "Reserve" && !fixed(e))
     button("Release reserve", () => {
       let reason = prompt("Reason for using this reserve date");
@@ -883,6 +917,14 @@ curriculumGuide=function(l){
 };
 const css=`<style>
 .wsuRead{font:16px/1.55 system-ui;color:#1c3932;overflow-wrap:anywhere}
+.wsuRead .guideDate{padding:10px 12px;background:#f1f6ed;color:#174936;border-left:4px solid #caa151}
+.wsuRead .guideJumps{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+.wsuRead .guideJumps button{font-weight:600;margin:0;min-height:40px;background:#e7f2ea;color:#00542f}
+.wsuRead [data-download-guide]{margin:0 0 10px}
+.wsuRead a{color:#005936;text-underline-offset:3px;display:block;padding:4px 0}
+.wsuRead h3{scroll-margin-top:14px;margin:0 0 8px}
+.wsuRead section:has(>ul:empty){display:none}
+.wsuRead [hidden]{display:none!important}
 .wsuRead h3{font-size:18px;margin:0 0 8px;color:#005638}
 .wsuRead section,.wsuRead details{padding:14px 0;border-top:1px solid #d8e4de}
 .wsuRead summary{cursor:pointer;font-weight:650;color:#005638}
@@ -921,8 +963,21 @@ function guideFile(l){
  const heading=esc(l.id+' — '+l.title)
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;;style-src &#39;unsafe-inline&#39;"><title>'+heading+'</title>'+css+'<style>body{max-width:800px;margin:2em auto;padding:0 4%}a{color:#006342}h1{font-size:1.45em} @media print{body{margin:0;padding:0}.wsuRead{font:10pt/1.22 Arial}.wsuRead li{padding:2px 6px;break-inside:avoid}.wsuRead section{padding:5px 0}.wsuRead h3{font-size:12pt;break-after:avoid}.wsuRead small{font-size:8pt}}</style><body><main class="wsuRead"><strong>WRIGHT STATE ORTHOPAEDICS</strong><h1>'+heading+'</h1><p>'+esc(formats[l.format]||l.format)+'</p>'+guideSections(l)+'</main></body></html>'
 }
+function sessionInfo(l){
+ if(typeof data==='undefined'||!data?.state)return '';
+ const event=data.state.events.find(e=>e.conferenceInternalId===l.internalId);
+ if(!event)return '';
+ const day=new Date(event.date+'T12:00:00Z');
+ const date=day.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'});
+ const time=event.kind==='Afternoon'?'Afternoon · Time TBD':day.getUTCDay()===3?'6:45–7:45 AM ET':'6:45–7:30 AM ET';
+ return '<p class="guideDate">'+esc([date,time,event.presenter].filter(Boolean).join(' · '))+'</p>';
+}
 function reader(l){
- return (guideSections(l)?'<button type="button" data-download-guide>Download guide (HTML)</button> ':'')+'<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+guideSections(l)+sources(l)
+ const v=values(l);
+ const jumps=maneuversOnly(l)?'':fields.filter(([k])=>v[k].trim()).map(([k])=>'<button type="button" data-jump="'+k+'">'+({objectives:'Objectives',oite:'OITE',prep:'Preparation',recommendedLiterature:'Articles'})[k]+'</button>').join('');
+ const shortcuts=jumps?'<div class="guideJumps" role="group" aria-label="Jump to section">'+jumps+'</div>':'';
+
+ return sessionInfo(l)+shortcuts+(guideSections(l)?'<button type="button" data-download-guide>Download guide (HTML)</button> ':'')+'<input type=search aria-label="Filter teaching content" placeholder="Find a topic or reference"><p role=status></p>'+guideSections(l)+sources(l)
 }
 function filter(box){
  let input=box.querySelector('input')
@@ -931,7 +986,7 @@ function filter(box){
  for(let group of box.querySelectorAll('section,details')){
  let all=group.querySelector('h3,summary').textContent.toLowerCase().includes(query),show=false
  for(let li of group.querySelectorAll('li')){
- li.hidden=!(all||li.textContent.toLowerCase().includes(query));if(!li.hidden){show=true;count++}
+ li.hidden=!(all||(li.textContent+' '+(li.querySelector('a')?.href||'')).toLowerCase().includes(query));if(!li.hidden){show=true;count++}
  }
  group.hidden=!show&&!!query
  if(group.tagName==='DETAILS')group.open=!!query&&show
@@ -944,7 +999,17 @@ details=function(id){
  let d=modal(l.id+' — '+l.title,css+'<div class="wsuRead"><p>'+esc([formats[l.format]||l.format,l.block].filter(Boolean).join(' · '))+'</p>'+reader(l)+'</div>')
  const save=d.querySelector('[data-download-guide]')
  if(save)save.onclick=()=>download(l.id+'-guide.html',guideFile(l),'text/html;charset=utf-8')
- filter(d.querySelector('.wsuRead'))
+ const box=d.querySelector('.wsuRead');
+ filter(box);
+ for(const button of d.querySelectorAll?.('[data-jump]')||[]){
+   button.onclick=()=>{
+     const input=box.querySelector('input');
+     input.value='';input.oninput();
+     const label=fields.find(([k])=>k===button.dataset.jump)[1];
+     const target=Array.from(box.querySelectorAll('section h3')).find(h=>h.textContent===label);
+     if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'})}
+   }
+ }
 }
 const originalEditor=teachingContent;
 teachingContent=function(id){
