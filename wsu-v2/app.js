@@ -209,7 +209,13 @@ async function startApp() {
     events: clone(original.template),
     revision: 0,
   }).state;
-  loadState(v.state || phase2Merge(initial).s);
+  if (v.state) loadState(v.state);
+  else {
+    const template=phase2Merge(initial).s;
+    const numbered=atomicRenumber(template,bulkPlan(template),basePairs);
+    numbered.s.curriculum.mandatoryPairs=numbered.pairs;
+    loadState(numbered.s);
+  }
   savedDraft=integrationBackup().schedule;
   $("team").innerHTML = offline
     ? "Offline copy · Download a backup before switching browsers. Shared permissions and publishing require a server."
@@ -1032,3 +1038,4 @@ teachingContent=function(id){
  f.onsubmit=e=>{e.preventDefault();try{const s=structuredClone(data.state),r=library(s).lectures.find(x=>x.internalId===l.internalId);if(!r)throw Error('Record not found');for(const [k] of visibleFields)if(f.elements[k].value!==initial[k])r[k]=f.elements[k].value;temporaryCommit(s);d.close()}catch(err){alert(err.message)}}}
 
 })();
+
