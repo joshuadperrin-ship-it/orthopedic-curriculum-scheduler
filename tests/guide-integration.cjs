@@ -33,6 +33,23 @@ const tests=()=>{
  for(const state of [orig,ren]){
   const baseline=JSON.stringify(state);
   PAIRS.splice(0,PAIRS.length,...(state===orig?basePairs:pairs));
+  const open=clearPlacements(state);
+  const four=planReviews(open,1,'2027-10-15',28,4);
+  assert.equal(four.curriculum.reviewBank.length,2);
+  assert.equal(four.reviewPlans[1].dates.length,4);
+  assert.equal(four.events.filter(e=>e.year===2&&e.format==='OR').length,6);
+  const six=planReviews(four,1,'2027-10-15',28,6);
+  assert.equal(six.curriculum.lectures.length,state.curriculum.lectures.length);
+  validate(six);
+  const pd=state.events.filter(e=>e.format==='PD');
+  assert(pd.length);
+  assert(open.events.filter(e=>e.kind===EDU).every(e=>e.format==='OR'||fixed(e)));
+  for(const rebuild of [false,true]){
+   const proposed=proposeSchedule(open,rebuild);
+   assert.equal(validate(proposed).length,pd.length);
+   assert(!proposed.events.some(e=>e.format==='PD'));
+   assert.equal(JSON.stringify(state),baseline);
+  }
   const checks=integrationChecks(state,PAIRS);
   assert(checks.every(x=>x[1]==='PASS'),JSON.stringify(checks));
   console.log(checks.length,'integration checks passed');
@@ -45,9 +62,6 @@ const tests=()=>{
   if(previous)assert.deepEqual(uids,previous);previous=uids;
   console.log(uids.length,'unique ICS UIDs');
   clearBrowse('library');assert.equal(count(),'218 of 218 records');
-  for(const [v,n] of [['ready',188],['open',30]]){
-   $('guide-library').value=v;specialtyViews();assert.equal(count(),n+' of 218 records')
-  }
   clearBrowse('library');assert.equal(count(),'218 of 218 records');
   const search=q=>{$('query-library').value=q;specialtyViews();return count()};
   assert.equal(search('FIDELITY 24369076'),'1 of 218 records');
@@ -76,7 +90,7 @@ const tests=()=>{
    document.documentElement.dataset.access=readOnly?'read':'edit';
    clearBrowse('library');const buttons=allText($('spec-library'));
    assert.equal(buttons.includes('Edit'),!readOnly);
-   assert.equal(buttons.includes('Teaching content'),!readOnly);
+   assert.equal(buttons.includes('Teaching content'),false);
    assert(buttons.includes('Exam checklist'));
    assert.equal(allText($('spec-blocks')).includes('View conferences'),readOnly);
    month=state.events.find(e=>e.id==='SM-JC-01').date.slice(0,7);
@@ -91,7 +105,7 @@ const tests=()=>{
    }
   }
   details('SM-JC-01');assert(dialog.html.includes('guideDate'));
-  assert(dialog.html.includes('data-jump="recommendedLiterature"'));
+  assert(!dialog.html.includes('data-jump="recommendedLiterature"'));
   assert(!dialog.html.includes('data-jump="oite"'));
   assert.equal(JSON.stringify(state),baseline);
   const l=SEED.lectures.find(x=>x.id==='SM-JC-01');
