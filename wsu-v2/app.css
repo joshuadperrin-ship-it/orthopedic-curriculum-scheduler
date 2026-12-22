@@ -135,3 +135,12 @@ header.brand .saveBar{margin-left:auto;display:flex;align-items:center;gap:8px;f
 .historyRows p{margin:6px 0}
 .historyRows button{margin:4px 8px 0 0}
 @media(max-width:760px){header.brand .saveBar{width:100%;gap:5px}#statusLine{width:100%}.saveBar button,#profileMenu summary{font-size:13px;padding:9px 7px}}
+.libSwitch{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
+#dashTasks details{border-top:1px solid #dae3dc;padding:10px 0}
+#dashTasks summary{font-weight:600;color:#075934;cursor:pointer}
+#dashTasks details button{display:block;text-align:left;margin-top:6px}
+#page-admin section h3{color:#164f36;margin:0 0 12px}
+#page-admin section button,#page-exports button{margin:4px}
+#page-admin section input[hidden]{display:none!important}
+#page-library .browsemeta{line-height:1.6}
+#planner select{font:inherit;border:1px solid #c1cdc4;border-radius:7px;padding:9px;background:white}
