@@ -67,6 +67,7 @@ function calendar(y, exams, c, windows) {
         rad[i++ % rad.length],
       );
     let exam = exams[n - 1];
+    if(exam===null)continue;
     check(
       yearOf(exam, y) === n && add(exam, 0) === exam,
       "Invalid OITE date for year " + n,
@@ -89,12 +90,12 @@ function calendar(y, exams, c, windows) {
 }
 function validate(s, complete = false) {
   let { events: a, curriculum: c } = s;
-  for(const year of [1,2]){
+  for(const year of cycleYears(s)){
     if(s.chiefs?.[year])chiefNames(s.chiefs[year]);
     if(complete)check(a.filter(e=>e.year===year&&e.kind===EDU&&e.format==="PE").length===WORKSHOP_TARGET,"Year "+year+" requires five physical examination workshops");
   }
   check(
-    Number.isInteger(s.start) && s.start >= 2020 && s.start <= 2090,
+    Number.isInteger(s.start) && s.start >= 1001 && s.start <= 9996,
     "Invalid cycle",
   );
   check(
@@ -283,7 +284,7 @@ function validate(s, complete = false) {
     let d = list.map((i) => placed.get(i)).filter(Boolean);
     check(d.join() === d.slice().sort().join(), "Linked order " + pair);
   }
-  let missing = c.lectures.filter((l) => l.category !== LAB && !seen.has(l.id));
+  let missing = c.lectures.filter((l) => l.category !== LAB && (!l.year||l.year<=(s.duration||2)) && !seen.has(l.id));
   if (complete)
     check(
       !missing.length,
@@ -314,7 +315,7 @@ function optimize(state, y = state.start, exams = state.exams, reset = false, wi
       if (fixed(e) || ![EDU, "Open"].includes(e.kind)) Object.assign(t, e);
       else if (s.exceptions?.[e.date]) Object.assign(t, empty(e));
     }
-  for (let n of [1, 2]) {
+  for (let n of cycleYears(s)) {
     let rows = a.filter((e) => e.year === n),
       pool = c.lectures.filter(
         (l) =>
@@ -428,7 +429,7 @@ function makeICS(s, revision, { includeNotes = false } = {}) {
     return result;
   }
   let stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
-  for (let e of s.events) {
+  for (let cycle of cycleList(s)) for (let e of cycle.events) {
     if (["No conference", "Reserve", "Open", LAB].includes(e.kind)) continue;
     let d = e.date.replaceAll("-", ""),
       y = +d.slice(0, 4);
@@ -436,7 +437,7 @@ function makeICS(s, revision, { includeNotes = false } = {}) {
     out.push(
       "BEGIN:VEVENT",
       "UID:" +
-        clean(s.start + "-" + (e.conferenceInternalId || e.id)) +
+        clean(cycle.start + "-" + (e.conferenceInternalId || e.id)) +
         "@wsu-ortho",
       "DTSTAMP:" + stamp,
       "SEQUENCE:" + revision,
@@ -531,8 +532,8 @@ function reviewSlots(slots,exam,days,year,count=6){
 }
 // Overlay only teaching slots on the base cycle, preserving meetings and reserves.
 function scheduleShape(s){
- const shape=calendar(s.start,s.exams,s.curriculum,s.reviewWindows);
- for(const year of [1,2]){
+ const shape=calendar(s.start,s.flexible?[null,null]:s.exams,s.curriculum,s.reviewWindows).filter(e=>e.year<=(s.duration||2));
+ for(const year of cycleYears(s)){
   const plan=s.reviewPlans?.[year];
   if(!plan)continue;
   check(yearOf(plan.exam,s.start)===year,"OITE date outside year "+year);
@@ -654,6 +655,16 @@ function assignChiefs(state,year,names,rebalance=false){
 
 // Compare stable identities so renumbering is an edit, not deletion plus insertion.
 function draftDiff(from,to) {
+  if(from.otherCycles||to.otherCycles){
+    const prev=new Map(cycleList(from).map(x=>[x.start,x])),next=new Map(cycleList(to).map(x=>[x.start,x]));
+    const result=[];
+    for(const y of new Set([...prev.keys(),...next.keys()])){
+      const a=prev.get(y),b=next.get(y);
+      if(!a||!b)result.push({group:"Academic cycles",label:y+"–"+cycleEnd(a||b),changes:[b?"Added":"Removed"]});
+      else result.push(...draftDiff(a,b).map(r=>({...r,label:y+" · "+r.label})));
+    }
+    return result;
+  }
   const lines=[];
   function canonical(x) {
     if(Array.isArray(x))return x.map(canonical);
@@ -707,8 +718,65 @@ function proposeSchedule(state,rebuild=false){
  const manual=new Set(next.curriculum.lectures.filter(l=>l.format==="PD").map(l=>l.id));
  const kept=new Map(next.events.filter(e=>manual.has(e.id)).map(e=>[e.id,structuredClone(e)]));
  for(const e of next.events)if(kept.has(e.id))e.locked=true;
- const candidate=rebuild?optimize(next):fillGaps(next);
+ const candidate=rebuild||(next.flexible&&!next.events.some(e=>e.kind===EDU&&e.format!=="OR"))?optimize(next):fillGaps(next);
  check(candidate,"Could not fill the gaps without moving existing sessions. Try Rebuild schedule.");
  candidate.events=candidate.events.map(e=>manual.has(e.id)?kept.get(e.id)||empty(e):e);
  validate(candidate);return candidate;
+}
+
+// An older draft with no duration represents its original two academic years.
+function cycleYears(s){return s.duration===1?[1]:[1,2]}
+function cycleEnd(s){return s.start+cycleYears(s).length}
+function cycleList(s){
+ const {otherCycles=[],...active}=s;
+ const list=[active,...otherCycles].sort((a,b)=>a.start-b.start);
+ list.forEach((x,i)=>{
+  check(Number.isInteger(x.start)&&x.start>=1001&&x.start<=9996&&[1,2].includes(x.duration??2)&&!x.otherCycles,"Invalid academic cycle");
+  check(!i||cycleEnd(list[i-1])<=x.start,"Academic cycles cannot overlap. Open the existing cycle or choose another July.");
+ });
+ return list;
+}
+function switchCycle(s,start){
+ const list=cycleList(s),next=list.find(x=>x.start===start);
+ check(next,"Unknown academic cycle");
+ if(start===s.start)return s;
+ return structuredClone({...next,revision:s.revision,otherCycles:list.filter(x=>x!==next)});
+}
+function newCycle(s,start,duration,first=false){
+ const list=first?[]:cycleList(s);
+ const next={start,duration,revision:s.revision,flexible:true,otherCycles:list,events:[]};
+ cycleList(next);
+ const c=next.curriculum=structuredClone(s.curriculum);
+ for(const r of [...(c.reviewBank||[])].reverse())c.lectures.splice(r.index,0,r.lecture);
+ c.reviewBank=[];
+ next.events=scheduleShape(next);
+ for(let i=c.lectures.length-1;i>=0;i--){
+  const l=c.lectures[i];
+  if(l.format==="OR"){
+   delete l.oiteSpecialties;
+   c.reviewBank.push({index:i,lecture:l,event:{year:l.year,kind:EDU,id:l.id,title:l.title,format:l.format,status:"Scheduled",locked:false,presenter:"",note:"",conferenceInternalId:l.internalId}});
+   c.lectures.splice(i,1);
+  }else if(["FC","DL","FRD","PP","CL"].includes(l.format))l.format="";
+ }
+ validate(next);
+ return structuredClone(next);
+}
+function syncTeaching(s,prior){
+ if(!s.otherCycles?.length||s.start!==prior.start)return;
+ const old=new Map(prior.curriculum.lectures.map(l=>[l.internalId,l]));
+ const changes=new Map();
+ for(const l of s.curriculum.lectures){
+  const prev=old.get(l.internalId);
+  if(!prev)continue;
+  const patch={};
+  for(const k of ["objectives","prep","recommendedLiterature","oite","detail"])
+   if(l[k]!==prev[k])patch[k]=l[k];
+  if(Object.keys(patch).length)changes.set(l.internalId,patch);
+ }
+ for(const c of s.otherCycles)for(const l of c.curriculum.lectures){
+  if(changes.has(l.internalId))Object.assign(l,changes.get(l.internalId));
+ }
+}
+function checkCycles(s){
+ for(const cycle of cycleList(s))validate(cycle);
 }
