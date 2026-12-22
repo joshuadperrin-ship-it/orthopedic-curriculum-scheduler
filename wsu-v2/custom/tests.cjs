@@ -37,3 +37,20 @@ let blank=build({start:'2028-02-29',end:'2028-02-29',times:{2:['10:00','12:00']}
 assert.equal(rows(blank).length,0)
 assert.equal(Object.keys(blank.items).length,1)
 console.log('Calendar regression passed')
+{
+ const {placeBlock,afternoon}=require('./custom.js');
+ const doc=build({...o,holidays:false,breaks:false,meetings:false,department:false,mondays:false,research:false});
+ doc.items['2027-01-06'].locked=true;
+ const plan=placeBlock(doc,'2027-01-05',['First','Second']);
+ assert.deepEqual(plan.map(x=>x[0]),['2027-01-05','2027-01-07']);
+ for(const [d,t] of plan)doc.items[d].title=t;
+ assert.throws(()=>placeBlock(doc,'2027-01-06',['Third']));
+ assert.throws(()=>placeBlock(doc,'2027-01-11',['First']));
+ assert.throws(()=>placeBlock(doc,'2027-06-30',['Third','Fourth']));
+ afternoon(doc,'2027-01-05','Lab','13:00','14:00');
+ assert.throws(()=>afternoon(doc,'2027-01-05','bad','06:45','07:30'));
+ assert.equal(rows(doc).filter(r=>r[0]==='2027-01-05').length,2);
+ assert.equal(new Set(exportText(doc,'ics').match(/^UID:.+$/gm)).size,3);
+ assert(exportText(doc,'csv').includes('Lab'));
+ console.log('Block placement and afternoon export passed')
+}
