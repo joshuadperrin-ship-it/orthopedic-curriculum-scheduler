@@ -39,7 +39,7 @@ function holidays(y) {
   return new Set(a);
 }
 function generate(y, mode, oite) {
-  if (!Number.isInteger(y) || y < 2020 || y > 2090)
+  if (!Number.isInteger(y) || y < 1001 || y > 9996)
     throw Error("Invalid start year");
   if (mode === "template") {
     if (y !== 2027)
