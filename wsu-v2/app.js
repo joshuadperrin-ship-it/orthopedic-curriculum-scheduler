@@ -133,6 +133,7 @@ function loadState(input) {
     let s = clone(input),
       c = s.curriculum;
     PAIRS.splice(0, PAIRS.length, ...(c?.mandatoryPairs || basePairs));
+    cycleList(s);
     let v = snapshot(s);
     validate(v.state);
     validatePreferences(v.blocks);
@@ -190,6 +191,7 @@ function temporaryCommit(s, replace = false) {
       e.format = l.format;
     }
   }
+  if(!replace)syncTeaching(s,prev);
   loadState(s);
   undoStack.push(prev);
   if (undoStack.length > 15) undoStack.shift();
@@ -253,9 +255,9 @@ async function startApp() {
     events: clone(original.template),
     revision: 0,
   }).state;
-  if (v.state) loadState(v.state);
+  if (v.state) {month=v.state.start+"-07";loadState(v.state);}
   else {
-    const template=phase2Merge(initial).s;
+    month=initial.start+"-07";const template=phase2Merge(initial).s;
     const numbered=atomicRenumber(template,bulkPlan(template),basePairs);
     numbered.s.curriculum.mandatoryPairs=numbered.pairs;
     loadState(numbered.s);
@@ -301,12 +303,10 @@ async function startApp() {
     }
   }
   if(!residentView())$("team").insertAdjacentHTML("beforeend",'<p><button onclick="annualPlanning()">Annual planning</button> · Chiefs, workshops and OITE</p>');
-  for(const n of [1,2]) $("o"+n).insertAdjacentHTML("afterend",'<label> Y'+n+' review days <input style="width:5em" type="number" id="window'+n+'" value="14" min="1" max="366"></label>');
   if(!offline&&role!=="guest"){
    $("email").hidden=$("password").hidden=true;
    $("email").parentElement.querySelector('[onclick="login()"]').hidden=true;
   }
-  $("start").value = data.state.start + 2;
   navigate(role === "guest" ? "admin" : "schedule");
 }
 function saveRevision(note,summary) {
@@ -318,7 +318,7 @@ function saveRevision(note,summary) {
     try {
     let source = data.state;
     let s = integrationBackup().schedule;
-    validate(s);
+    checkCycles(s);
     check(
       integrationChecks(s, PAIRS).every((x) => x[1] === "PASS"),
       "Run Curriculum tools → integration validation before saving",
@@ -413,7 +413,7 @@ function historyPanel(){
    check(s?.curriculum&&Array.isArray(s.events),"Missing curriculum or schedule");
    const migrated=IdentityMigration.migrate({curriculum:s.curriculum,schedule:s});
    const next=migrated.schedule;next.curriculum=migrated.curriculum;
-   validate(next);
+   checkCycles(next);
    reviewDraft(integrationBackup().schedule,next,label+" · Current → selected","Restore into draft",restore?()=>{
     check(!saving&&!publishing,"Wait for the current operation to finish.");
     temporaryCommit(next,true);d.close();navigate("schedule");
@@ -435,7 +435,7 @@ function historyPanel(){
      const s=offline?x.state:await request("history/"+x.rev);
      if(!d.open)return;
      if(action!=="Preview")return review(s,action==="Restore",label);
-     const events=[...s.events].sort((a,b)=>a.date.localeCompare(b.date));
+     const events=cycleList(s).flatMap(x=>x.events).sort((a,b)=>a.date.localeCompare(b.date));
      const p=modal(label+" · Read-only preview",'<p>'+s.curriculum.lectures.length+' conferences · '+s.curriculum.blocks.length+' blocks</p><label>Filter by date, ID, title or presenter <input type=search></label><ol></ol>');
      const input=p.querySelector("input");
      input.oninput=()=>{p.querySelector("ol").innerHTML=events.map(e=>[e.date,e.id,e.title||e.kind,e.presenter].filter(Boolean).join(" · ")).filter(line=>line.toLowerCase().includes(input.value.toLowerCase())).map(line=>'<li>'+esc(line)+'</li>').join("")};
@@ -447,30 +447,53 @@ function historyPanel(){
   }
  });
 }
-function roll() {
-  attempt(() => {
-    editor();
-    check(role !== "editor", "An administrator must start a new cycle");
-    let y = +$("start").value,
-      exams =
-        $("mode").value === "template" ? null : [$("o1").value, $("o2").value];
-    check(exams || y === 2027, "Template is for 2027 only");
-    let next = clearPlacements(optimize(data.state, y, exams, true, exams ? [Number($("window1").value),Number($("window2").value)] : undefined));
-    if (
-      confirm(
-        "Start " +
-          y +
-          "–" +
-          (y + 2) +
-          " with " +
-          next.events.length +
-          " dates? Completion, locks, presenters and afternoon dates reset. Current cycle remains in saved history if previously saved.",
-      )
-    ) {
-      temporaryCommit(next);
-      navigate("schedule");
-    }
-  });
+function goMonth(m){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)||+m.slice(0,4)<1001||+m.slice(0,4)>9997)return drawMonth();
+ const s=data.state,owner=cycleList(s).find(c=>m>=c.start+'-07'&&m<cycleEnd(c)+'-07');
+ const previous=month;
+ month=m;
+ if(owner&&owner.start!==s.start){
+  try{
+   const target=switchCycle(s,owner.start);
+   yr=yearOf(m+'-01',target.start);
+   $('dashYear').value='0';
+   loadState(target);
+   undoStack.length=0;
+   $('undoDraft').disabled=true;
+  }catch(err){month=previous;drawMonth();throw err}
+ }else{
+  if(owner)view(yearOf(m+'-01',s.start));
+  drawMonth();
+ }
+}
+function roll(){
+ attempt(()=>{
+  const demo=role==="guest";
+  if(!demo){editor();check(role!=='editor','Only administrators can create cycles.')}
+  const source=data.state,list=cycleList(source);
+  const outside=month<source.start+'-07'||month>=cycleEnd(source)+'-07';
+  const suggested=outside?Number(month.slice(0,4))-(month.slice(5)<'07'):cycleEnd(list.at(-1));
+  const canStartFresh=!rev&&!changed&&!source.otherCycles;
+  const d=modal(demo?'Preview academic cycle':'New academic cycle','<p>Choose the July 1 start year. Teaching dates start open. Recurring conferences, breaks and holidays are generated automatically. Set OITE dates later in Annual planning.</p><label>Start year <input type="number" min="1001" max="9996" value="'+suggested+'"></label> <label>Duration <select><option value="2">Two academic years</option><option value="1">One academic year · Year 1 topics</option></select></label><p role="status"></p><p>Uses the current curriculum. '+(demo?'This preview is temporary. Refresh to reset.':'Save draft to keep the new cycle. No calendar is published.')+'</p><button class="primary">'+(demo?'Preview cycle':'Create cycle')+'</button>');
+  const input=d.querySelector('input'),duration=d.querySelector('select'),submit=d.querySelector('.primary'),status=d.querySelector('[role=status]');
+  function preview(){
+   const y=Number(input.value),n=Number(duration.value);
+   const clash=list.find(c=>y<cycleEnd(c)&&y+n>c.start);
+   const valid=input.value&&input.checkValidity();
+   submit.disabled=!valid||!!clash&&!canStartFresh;
+   status.textContent=!valid?'Enter a four-digit year.':'July 1, '+y+' – June 30, '+(y+n)+(clash&&canStartFresh?' · Starts in place of the unsaved example.':clash?' · Overlaps '+clash.start+'–'+cycleEnd(clash)+'. Choose a different start year.':'');
+  }
+  input.oninput=duration.onchange=preview;preview();
+  submit.onclick=()=>attempt(()=>{
+   check(source===data.state&&!saving&&!publishing,'Reopen cycle creation after the current operation.');
+   const y=Number(input.value),n=Number(duration.value);
+   const first=canStartFresh&&list.some(c=>y<cycleEnd(c)&&y+n>c.start);
+   const next=newCycle(integrationBackup().schedule,y,n,first);
+   if(demo){month=y+'-07';loadState(next);d.close();return}
+   temporaryCommit(next,true);
+   d.close();navigate('schedule');goMonth(next.start+'-07');
+  })
+ })
 }
 function reviewChanges(source,next,label,parent){
   const before=new Map(source.events.map(e=>[e.id,e.date]));
@@ -488,7 +511,7 @@ function reviewChanges(source,next,label,parent){
 function previewClear(){
  editor();
  const source=data.state, year=yearOf(month+"-01",source.start);
- const d=modal("Clear placements",'<p>Remove unlocked morning assignments, including presenters, regular lecture formats and notes. Keep conference content, completed and protected sessions, OITE dates, meetings and labs. Nothing is saved or published automatically.</p><button id="clearYear">Preview selected year</button> <button id="clearBoth">Preview both years</button>');
+ const d=modal("Clear placements",'<p>Remove unlocked morning assignments, including presenters, regular lecture formats and notes. Keep conference content, completed and protected sessions, OITE dates, meetings and labs. Nothing is saved or published automatically.</p><button id="clearYear">Preview selected year</button> <button id="clearBoth">Preview full cycle</button>');
  for(const [id,y] of [["clearYear",year],["clearBoth",0]])d.querySelector("#"+id).onclick=()=>attempt(()=>{
   check(source===data.state,"Schedule changed. Reopen the preview.");
   const next=clearPlacements(source,y);
@@ -559,15 +582,19 @@ function drawMonth() {
     a = s.events,
     missing = validate(s),
     start = s.start + "-07",
-    end = s.start + 2 + "-06";
-  if (month < start) month = start; else if(month > end) month=end;
+    end = cycleEnd(s) + "-06";
+  if(!month)month=start;
+  const outside=month<start||month>end;
+  const inventory=document.querySelector?.("#page-schedule main");
+  if(inventory)inventory.hidden=outside;
+  const yearBar=$("summary")?.parentElement;
+  if(yearBar)yearBar.hidden=outside;
+  const cycles=cycleList(s);
+  const y2=$('secondYearView');
+  if(y2)y2.hidden=s.duration===1;
   let panel = $("planner");
   panel.innerHTML =
-    '<div class="bar"><button id="backMonth">‹</button><input type=month min="' +
-    start +
-    '" max="' +
-    end +
-    '" value="' +
+    '<div class="bar"><button id="backMonth">‹</button><input type=month value="' +
     month +
     '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="previewClear()">Clear placements</button></div><p>' +
     a.filter((e) => e.kind === EDU).length +
@@ -590,11 +617,23 @@ function drawMonth() {
   $("nextMonth").after(toggle);
   const choose=document.createElement("select");
   choose.setAttribute("aria-label","Academic year");
-  for(const year of [s.start,s.start+1]){
+  for(const year of cycles.flatMap(c=>cycleYears(c).map(n=>c.start+n-1))){
     const opt=document.createElement("option");opt.value=year;opt.textContent=year+"–"+(year+1);
-    opt.selected=year===s.start+yearOf(month+"-01",s.start)-1;choose.append(opt)
+    opt.selected=month>=year+"-07"&&month<(year+1)+"-07";choose.append(opt)
   }
   choose.onchange=()=>{jump(choose.value+"-07")};bar.prepend(choose);
+  if(outside)choose.selectedIndex=-1;
+  const strip=document.createElement("div");strip.className="bar cycleStrip";
+  const label=document.createElement("strong");
+  label.textContent=outside?"No cycle for this month":s.start+"–"+cycleEnd(s)+" · "+(s.duration===1?"One year":"Two years");
+  strip.append(label);
+  const pick=document.createElement("select");pick.setAttribute("aria-label","Academic cycle");
+  for(const c of cycles){const o=document.createElement("option");o.value=c.start;o.textContent="July "+c.start+" – June "+cycleEnd(c);o.selected=c.start===s.start;pick.append(o)}
+  if(outside)pick.selectedIndex=-1;
+  pick.onchange=()=>goMonth(pick.value+"-07");strip.append(pick);
+  if(["admin","local","guest"].includes(role)){const create=document.createElement("button");create.textContent=role==="guest"?"Preview cycle":"New cycle";create.onclick=()=>roll();strip.append(create)}
+  const today=document.createElement("button");today.textContent="Today";today.onclick=()=>goMonth(new Intl.DateTimeFormat("sv-SE",{timeZone:"America/New_York"}).format(new Date()).slice(0,7));strip.append(today);
+  bar.before(strip);
   const checkButton=document.createElement("button");checkButton.id="checkChanges";
   checkButton.textContent="Review changes";checkButton.hidden=!changed||role==="guest";
   checkButton.onclick=reviewUnsaved;bar.append(checkButton);
@@ -602,12 +641,23 @@ function drawMonth() {
   const records=new Map(s.curriculum.lectures.map(l=>[l.id,l]));
   const visible=a.filter(x=>x.date.startsWith(month)&&!["No conference","Reserve","Open"].includes(x.kind));
   grid.classList.toggle("agenda",agendaMode);
+  if(outside){
+    for(const btn of bar.querySelectorAll('button'))if(!['nextMonth','backMonth'].includes(btn.id)&&btn!==toggle)btn.hidden=true;
+    for(const p of panel.querySelectorAll('p'))p.hidden=true;
+  }
   const caption=document.createElement("div");caption.className="monthCaption";
-  caption.textContent="Eastern time · Academic year "+(s.start+yearOf(month+"-01",s.start)-1)+"–"+(s.start+yearOf(month+"-01",s.start))+" · "+visible.length+" events this month";
+  caption.textContent=outside?"No academic cycle here. Choose an existing cycle or continue browsing.":"Eastern time · Academic year "+(s.start+yearOf(month+"-01",s.start)-1)+"–"+(s.start+yearOf(month+"-01",s.start))+" · "+visible.length+" events this month";
   grid.before(caption);
   if(agendaMode&&!visible.length)grid.textContent="No scheduled events this month.";
   for (let name of ["Monday", "Tuesday", "Wednesday", "Thursday"])
     grid.insertAdjacentHTML("beforeend", '<b class="heading">' + name + "</b>");
+  if(outside&&!agendaMode){
+    for(let date=month+"-01";date.startsWith(month);date=add(date,1)){
+      if(day(date)<1||day(date)>4)continue;
+      const cell=document.createElement("div");cell.className="slot";cell.style.gridColumn=day(date);
+      cell.textContent=Number(date.slice(-2));grid.append(cell);
+    }
+  }
   for (let e of a.filter((x) => x.date.startsWith(month) && x.kind !== LAB)) {
     if(agendaMode&&!visible.some(x=>x.date===e.date))continue;
     let box = document.createElement("div");
@@ -671,10 +721,7 @@ function drawMonth() {
     }
     grid.append(box);
   }
-  let jump = (m) => {
-    if (m >= start && m <= end) { month=m;view(yearOf(month+"-01",s.start)); }
-    drawMonth();
-  };
+  const jump=m=>attempt(()=>goMonth(m));
   panel.querySelector("input").onchange = (e) => jump(e.target.value);
   $("customCalendarButton").onclick=()=>attempt(async()=>{
     document.querySelector(".nav").classList.remove("open");
@@ -689,8 +736,8 @@ function drawMonth() {
     if(!$(id).disabled){$(id).click();panel.querySelector("input").focus({preventScroll:true})}
   };
   $("annualButton").onclick=()=>annualPlanning(yearOf(month+"-01",s.start));
-  $("backMonth").disabled=month===start;
-  $("nextMonth").disabled=month===end;
+  $("backMonth").disabled=month==="1001-01";
+  $("nextMonth").disabled=month==="9997-12";
   $("backMonth").setAttribute("aria-label","Previous month");
   $("nextMonth").setAttribute("aria-label","Next month");
   $("backMonth").onclick = () => jump(add(month + "-01", -1).slice(0, 7));
@@ -698,7 +745,7 @@ function drawMonth() {
   $("undoDraft").disabled = !undoStack.length;
   $("undoDraft").onclick = () => {
     if (undoStack.length) {
-      loadState(undoStack.pop());
+      const old=undoStack.pop();month=old.start===data.state.start?month:old.start+"-07";loadState(old);
       dirty();
     }
   };
@@ -880,9 +927,9 @@ function ics(includeNotes=false) {
 function publish() {
   attempt(async () => {
     check(role==="admin" && !publishing && !saving && !changed && rev, "Finish saving the draft first");
-    validate(data.state, true);
-    const count = data.state.events.filter(e=>!["No conference","Reserve","Open",LAB].includes(e.kind)).length;
-    if (confirm("Publish " + count + " events from revision " + rev + "?\n\nAnyone with the subscription link can see titles, times, conference IDs and presenters. Internal notes and undated lab times are excluded.")) {
+    for(const cycle of cycleList(data.state))validate(cycle,true);
+    const count = cycleList(data.state).flatMap(x=>x.events).filter(e=>!["No conference","Reserve","Open",LAB].includes(e.kind)).length;
+    if (confirm("Publish " + count + " events across all cycles from revision " + rev + "?\n\nAnyone with the subscription link can see titles, times, conference IDs and presenters. Internal notes and undated lab times are excluded.")) {
       publishing=true;status();
       try {
         const result=await request("publish",{rev});
@@ -927,7 +974,7 @@ function annualPlanning(year=1) {
  const reviews=rows.filter(e=>e.format==="OR");
  const d=modal("Annual planning",`
  <div class="annual">
- <nav>${[1,2].map(n=>'<button data-year="'+n+'" class="'+(year===n?'primary':'')+'">'+(source.start+n-1)+'–'+(source.start+n)+'</button>').join('')}</nav>
+ <nav>${cycleYears(source).map(n=>'<button data-year="'+n+'" class="'+(year===n?'primary':'')+'">'+(source.start+n-1)+'–'+(source.start+n)+'</button>').join('')}</nav>
  <p><b>${start}–${start+1}</b> · ${workshops.length} exam workshops · ${rounds.length} chief rounds · ${reviews.length} OITE reviews</p><p>Preview changes for this academic year before applying them.</p>
  <details><summary>Physical exam workshops · ${workshops.length} of ${WORKSHOP_TARGET}</summary>
  ${workshops.map(e=>'<p>'+esc(e.date+' · '+e.title)+'</p>').join('')}</details>
