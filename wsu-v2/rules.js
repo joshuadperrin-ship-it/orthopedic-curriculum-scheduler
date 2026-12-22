@@ -297,7 +297,10 @@ function optimize(state, y = state.start, exams = state.exams, reset = false, wi
     old = new Map(s.events.map((e) => [e.id, e]));
   s.start = y;
   s.exams = exams;
-  if(reset){s.exceptions={};s.chiefs={};s.reviewPlans={};s.reviewWindows=windows;}
+  if(reset){
+    for(const r of [...(c.reviewBank||[])].reverse())c.lectures.splice(r.index,0,r.lecture);
+    delete c.reviewBank;
+    s.exceptions={};s.chiefs={};s.reviewPlans={};s.reviewWindows=windows;}
   let a = scheduleShape(s),
     rank = new Map(SEED.template.map((e, i) => ["conference:" + e.id, i]));
 
@@ -514,15 +517,15 @@ function windowSize(days){
  check(Number.isInteger(days)&&days>=1&&days<=366,"Choose a whole number of days from 1 to 366");
  return days;
 }
-function reviewSlots(slots,exam,days,year){
+function reviewSlots(slots,exam,days,year,count=6){
  windowSize(days);
  check(/^\d{4}-\d\d-\d\d$/.test(exam)&&add(exam,0)===exam,"Enter a valid OITE date");
  const prior=slots.filter(e=>e.date<exam).sort((a,b)=>a.date.localeCompare(b.date));
  const available=prior.filter(e=>e.date>=add(exam,-days));
- if(available.length<6){
-  const needed=prior.length>=6?Math.round((Date.parse(exam)-Date.parse(prior.at(-6).date))/86400000):null;
-  throw Error("Year "+year+" has "+available.length+" of 6 review slots within "+days+" days. "+
-    (needed?"Choose at least "+needed+" days for six available slots.":"Check the exam date and protected sessions."));
+ if(available.length<count){
+  const needed=prior.length>=count?Math.round((Date.parse(exam)-Date.parse(prior.at(-count).date))/86400000):null;
+  throw Error("Year "+year+" has "+available.length+" of "+count+" review slots within "+days+" days. "+
+    (needed?"Choose at least "+needed+" days for the requested slots.":"Check the exam date and protected sessions."));
  }
  return available;
 }
@@ -534,8 +537,9 @@ function scheduleShape(s){
   if(!plan)continue;
   check(yearOf(plan.exam,s.start)===year,"OITE date outside year "+year);
   const rows=shape.filter(e=>e.year===year && [EDU,"Review","Open"].includes(e.kind));
-  const eligible=new Set(reviewSlots(rows,plan.exam,plan.days,year).map(e=>e.date));
-  check(Array.isArray(plan.dates)&&new Set(plan.dates).size===6&&plan.dates.length===6&&plan.dates.every(d=>eligible.has(d)),"Invalid OITE allocation");
+  const count=s.curriculum.lectures.filter(l=>l.year===year&&l.format==="OR").length;
+  const eligible=new Set(reviewSlots(rows,plan.exam,plan.days,year,count).map(e=>e.date));
+  check(Array.isArray(plan.dates)&&new Set(plan.dates).size===count&&plan.dates.length===count&&plan.dates.every(d=>eligible.has(d)),"Invalid OITE allocation");
   for(const row of rows){
    if(row.format==="OR" || row.kind==="Review")Object.assign(row,empty(row));
    if(plan.dates.includes(row.date))Object.assign(row,{kind:"Review",format:"OR"});
@@ -543,19 +547,43 @@ function scheduleShape(s){
  }
  return shape;
 }
-function planReviews(state,year,exam,days){
+function planReviews(state,year,exam,days,requested){
  check(yearOf(exam,state.start)===year,"Choose an exam in academic year "+year);
  const s=structuredClone(state);
  const eligible=new Set(scheduleShape(s).filter(e=>e.year===year&&[EDU,"Open","Review"].includes(e.kind)).map(e=>e.date));
  const rows=s.events.filter(e=>e.year===year && e.kind!==LAB&&eligible.has(e.date)).sort((a,b)=>a.date.localeCompare(b.date));
- const reviews=rows.filter(e=>e.format==="OR");
- check(reviews.length===6,"Exactly six OITE reviews are required");
+ let reviews=rows.filter(e=>e.format==="OR");
+ const bank=(s.curriculum.reviewBank??=[]);
+ const count=requested??reviews.length;
+ const capacity=reviews.length+bank.filter(r=>r.lecture.year===year).length;
+ check(Number.isInteger(count)&&count>=0&&count<=capacity,"Choose 0 to "+capacity+" reviews.");
+ const current=reviews.length;
+ if(count<current){
+  const remove=reviews.filter(e=>!fixed(e)).reverse().slice(0,current-count);
+  check(remove.length===current-count,"Cannot remove protected OITE reviews");
+  for(const e of remove){
+   const i=s.curriculum.lectures.findIndex(l=>l.id===e.id&&l.format==="OR"&&!l.block);
+   check(i>=0,"Only standalone reviews can be set aside.");
+   bank.push({lecture:s.curriculum.lectures.splice(i,1)[0],event:structuredClone(e),index:i});
+   Object.assign(e,empty(e))
+  }
+  reviews=rows.filter(e=>e.format==="OR");
+ }
+ while(reviews.length<count){
+  const i=bank.findLastIndex(r=>r.lecture.year===year);
+  const entry=bank.splice(i,1)[0];
+  const slot=rows.find(e=>e.kind==="Open"&&!fixed(e)&&e.date===entry.event.date)||rows.find(e=>e.kind==="Open"&&!fixed(e));
+  check(slot,"Open another teaching date to bring back a review.");
+  s.curriculum.lectures.splice(entry.index,0,entry.lecture);
+  Object.assign(slot,entry.event,{date:slot.date});reviews.push(slot);
+ }
+ if(!bank.length)delete s.curriculum.reviewBank;
  const start=add(exam,-windowSize(days));
  const inside=e=>e.date>=start&&e.date<exam;
  const displaced=reviews.filter(e=>!inside(e));
  const locked=displaced.find(fixed);
  check(!locked,"Protected OITE review outside window on "+locked?.date);
- const slots=reviewSlots(rows.filter(e=>!fixed(e)||e.format==="OR"),exam,days,year);
+ const slots=reviewSlots(rows.filter(e=>!fixed(e)||e.format==="OR"),exam,days,year,count);
  const choices=slots.filter(e=>e.format!=="OR").reverse();
  const needed=displaced.length;
  let attempts=0,last="";
@@ -661,4 +689,26 @@ function draftDiff(from,to) {
       lines.push({group:"Settings",label:k,changes:["Updated"]});
   }
   return lines;
+}
+
+// Keep protected meetings, review windows and completed work intact.
+function clearPlacements(state,year=0){
+ const next=structuredClone(state);
+ const cleared=new Set();
+ next.events=next.events.map(e=>{
+  if(e.kind!==EDU||fixed(e)||e.format==="OR"||(year&&year!==e.year))return e;
+  cleared.add(e.id);return empty(e);
+ });
+ for(const l of next.curriculum.lectures)if(cleared.has(l.id)&&["FC","DL","FRD","PP","CL"].includes(l.format))l.format="";
+ validate(next);return next;
+}
+function proposeSchedule(state,rebuild=false){
+ const next=structuredClone(state);
+ const manual=new Set(next.curriculum.lectures.filter(l=>l.format==="PD").map(l=>l.id));
+ const kept=new Map(next.events.filter(e=>manual.has(e.id)).map(e=>[e.id,structuredClone(e)]));
+ for(const e of next.events)if(kept.has(e.id))e.locked=true;
+ const candidate=rebuild?optimize(next):fillGaps(next);
+ check(candidate,"Could not fill the gaps without moving existing sessions. Try Rebuild schedule.");
+ candidate.events=candidate.events.map(e=>manual.has(e.id)?kept.get(e.id)||empty(e):e);
+ validate(candidate);return candidate;
 }
