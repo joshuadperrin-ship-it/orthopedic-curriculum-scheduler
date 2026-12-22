@@ -9,12 +9,14 @@ function el(){return {value:"",children:[],open:true,dataset:{},append(n){this.c
 const $=k=>elements[k]??=el(),esc=x=>String(x).replaceAll("<","&lt;"),modal=(title,html)=>{let d=el();dialogs.push(d);d.title=title;d.html=html;return d};
 const old={start:2027,events:[{id:"TR-01",date:"2027-07-20",title:"Trauma",presenter:"A"}],curriculum:{lectures:[{internalId:"1",id:"TR-01"}],blocks:[]}};
 const active=structuredClone(old);Object.assign(active.events[0],{date:"2027-07-22",presenter:"B"});
-const integrationBackup=()=>({schedule:structuredClone(active)}),savedDraft=old;
+const integrationBackup=()=>({schedule:structuredClone(active)});let savedDraft=old;
 const attempt=fn=>fn(),editor=()=>{},validate=()=>{},navigate=()=>{},check=assert.ok;
 const IdentityMigration={migrate:x=>x};
 const temporaryCommit=s=>{assert.deepEqual(s,old);commits++};
-const request=async route=>{requests.push(route);return route==="history"?[{rev:1,published:1,name:"Test",note:"<script>",summary:"Initial"}]:structuredClone(old)};
-const code=[rules.slice(rules.indexOf("function draftDiff(")),slice("function reviewDraft(","function reviewUnsaved("),slice("function residentView(","function dirty("),slice("function historyPanel(","function roll(")].join("\n");
+const data={state:active},clone=structuredClone,PAIRS=[],integrationChecks=()=>[["ok","PASS"]];
+let savedRequest;
+const request=async (route,body)=>{requests.push(route);if(route==="save"){savedRequest=structuredClone(body);return {rev:body.rev+1}}return route==="history"?[{rev:1,published:1,name:"Test",note:"<script>",summary:"Initial"}]:structuredClone(old)};
+const code=[rules.slice(rules.indexOf("function draftDiff(")),slice("function reviewDraft(","function reviewUnsaved("),slice("function residentView(","function dirty("),slice("function saveRevision(","function login("),slice("function historyPanel(","function roll(")].join("\n");
 const tests=async()=>{
  publishedRev=null;status();assert.match($("statusLine").textContent,/No linked/);
  publishedRev=1;status();assert.match(scheduleStatus(),/Unpublished/);assert.equal($("publishAction").disabled,false);
@@ -33,6 +35,12 @@ const tests=async()=>{
  await restore.onclick();assert.equal(commits,0);dialogs.at(-1).children[0].onclick();assert.equal(commits,1);
  assert.deepEqual(requests,["history","history/1","history/1","history/1"]);
  assert.equal(active.events[0].presenter,"B");
+ const saveDialog=dialogs.find(d=>d.title==="Save changes");
+ saveDialog.querySelector("input").value="January planning";
+ await saveDialog.querySelector(".primary").onclick();
+ assert.equal(savedRequest.note,"January planning");assert.equal(savedRequest.state.revision,3);
+ assert.equal(rev,3);assert.equal(changed,false);assert.equal(publishedRev,1);
+ assert.equal(requests.at(-1),"save");assert(!requests.includes("publish"));
  console.log("Status, roles, save summary, note escaping, preview, compare and draft-only restore passed");
 };
 eval(code+"\n("+tests.toString()+")()");
