@@ -62,9 +62,23 @@ function stamp(d,t){
  check(fmt.format(utc)===d+' '+t,'Check daylight saving time on '+d)
  return utc.toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
 }
+function placeBlock(c,start,titles){
+ const eligible=d=>{let i=c.items[d];return i&&!i.closed&&!i.anchor&&!i.locked&&!i.title};
+ check(eligible(start),'Choose an open start date.');
+ const dates=Object.keys(c.items).sort().filter(d=>d>=start&&eligible(d));
+ check(titles.length&&dates.length>=titles.length,'Not enough open dates for this block.');
+ const seen=new Set(Object.values(c.items).map(i=>i.title));
+ titles.forEach(t=>{check(t&&!seen.has(t),'Duplicate conference: '+t);seen.add(t)});
+ return titles.map((title,i)=>[dates[i],title])
+}
+function afternoon(c,d,title,start,end){
+ check(c.items[d]&&!c.items[d].closed,'Unavailable date');
+ check(title.trim()&&[start,end].every(t=>/^(1[2-9]|2[0-3]):[0-5][0-9]$/.test(t))&&start<end&&start>=c.times[dow(d)][1],'Choose non-overlapping afternoon times.');
+ c.pm??={};c.pm[d]={title:title.trim(),start,end,id:c.pm[d]?.id||crypto.randomUUID()}
+}
 function rows(c){
  return Object.keys(c.items).sort().flatMap(d=>{
- let x=c.items[d];return x.title&&!x.closed&&!x.title.startsWith('Hold ·')?[[d,...c.times[dow(d)],x.title,x.presenter||'',x.faculty||'']]:[]
+ let x=c.items[d],p=c.pm?.[d];let list=x.title&&!x.closed&&!x.title.startsWith('Hold ·')?[[d,...c.times[dow(d)],x.title,x.presenter||'',x.faculty||'']]:[];if(p&&!x.closed)list.push([d,p.start,p.end,p.title,'','']);return list
  })
 }
 const columns=['Date','Start ET','End ET','Conference','Presenter','Faculty']
@@ -73,10 +87,10 @@ function exportText(c,type){
  if(type==='csv')return '\uFEFF'+[columns,...r].map(row=>row.map(x=>'"'+String(x).replace(/^[\s]*[=+\-@]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')
  if(type==='xml')return '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Schedule"><Table>'+[columns,...r].map(row=>'<Row>'+row.map(x=>'<Cell><Data ss:Type="String">'+safe(x)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>'
  let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//WSU//Custom//EN'],esc=s=>s.replace(/([\\;,])/g,'\\$1').replace(/\r\n?|\n/g,'\\n')
- for(let [d,a,b,t,p,f] of r)lines.push('BEGIN:VEVENT','UID:'+c.items[d].id+'@wsu-custom','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+stamp(d,a),'DTEND:'+stamp(d,b),'SUMMARY:'+esc(t),'DESCRIPTION:'+esc([p,f].filter(Boolean).join(' / ')),'END:VEVENT')
+ for(let [d,a,b,t,p,f] of r)lines.push('BEGIN:VEVENT','UID:'+(a===c.pm?.[d]?.start?c.pm[d].id:c.items[d].id)+'@wsu-custom','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART:'+stamp(d,a),'DTEND:'+stamp(d,b),'SUMMARY:'+esc(t),'DESCRIPTION:'+esc([p,f].filter(Boolean).join(' / ')),'END:VEVENT')
  return [...lines,'END:VCALENDAR',''].map(line=>{let s='',n=0;for(let ch of line){let k=new TextEncoder().encode(ch).length;if(n+k>75){s+='\r\n ';n=1}s+=ch;n+=k}return s}).join('\r\n')
 }
-if(typeof document==='undefined'){module.exports={build,move,fill,rows,exportText,range};return}
+if(typeof document==='undefined'){module.exports={placeBlock,afternoon,build,move,fill,rows,exportText,range};return}
 
 
 const preview=!!window.customPreview,local=preview||offline,storage='wsu-custom-v1'
@@ -148,7 +162,7 @@ async function home(){
 function duplicate(x){
  check(typeof x.name==='string'&&typeof x.blackouts==='string','Invalid backup')
  for(let [w,pair] of Object.entries(x.times))check(/^[0-6]$/.test(w)&&Array.isArray(pair)&&pair.length===2&&pair.every(s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)),'Invalid times')
- let y=build(copy(x));y.name=(x.name+' (copy)').slice(0,100)
+ let y=build(copy(x));delete y.pm;for(const [d,p] of Object.entries(x.pm||{}))afternoon(y,d,p.title,p.start,p.end);y.name=(x.name+' (copy)').slice(0,100)
  for(let [d,it] of Object.entries(x.items)){
  check(Object.hasOwn(y.items,d)&&typeof it.title==='string','Invalid session')
  for(let key of ['title','presenter','faculty','notes'])y.items[d][key]=String(it[key]??'')
@@ -162,7 +176,7 @@ function setup(spring){
  let rules={holidays:'Program holidays',breaks:'July, December and June breaks',mondays:'Fracture conference and specialty radiology',meetings:'M&M and third Thursday resident meeting',department:'Fifth Wednesday department meeting',research:'Tentative quarterly research meetings'}
  q('rules').innerHTML=Object.entries(rules).map(([k,v])=>'<label><input type=checkbox id="'+k+'"> '+v+'</label>').join('')
  q('template').onchange=()=>Object.keys(rules).forEach(k=>q(k).checked=!!q('template').selectedIndex)
- q('template').selectedIndex=Number(spring);q('template').onchange()
+ q('template').selectedIndex=0;q('template').onchange()
  on('cancel',home);on('make',()=>{
  let o={name:q('name').value.trim(),start:q('start').value,end:q('end').value,times:{},blackouts:q('blackouts').value}
  check(o.name,'Enter a calendar name.')
@@ -185,8 +199,25 @@ function draw(){
  let dates=Object.keys(c.items).sort(),remaining=dates.filter(d=>!c.items[d].title).length
  let months=[...new Set(dates.map(d=>d.slice(0,7)))]
  if(!months.includes(month))month=months[0]
- view('<div class=row>'+btn('back','‹ My calendars')+btn('save',local?'Save locally':'Save calendar','go')+btn('rename','Rename')+btn('undo','Undo')+'<strong>'+(dirty?'Unsaved changes':'Saved · revision '+current.rev)+'</strong></div><h2>'+safe(c.name)+'</h2><small>'+safe(c.start)+' – '+safe(c.end)+' · Eastern time · '+remaining+' open overall</small><div class=row><select id=month aria-label=Month>'+months.map(m=>'<option value="'+m+'">'+new Date(m+'-01T12:00Z').toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'</option>').join('')+'</select>'+btn('fill','Auto-schedule selected')+btn('repeat','Recurring session')+btn('json','Backup')+btn('ics','ICS')+btn('csv','CSV')+btn('xml','Excel XML')+btn('print','Print / PDF')+'</div><p>Choose a date to edit or move. Drag to swap within a month. Gold dates are reserved. Exports omit private notes, holds and closed days.</p><div class=dates id=dates></div>')
+ view('<div class=row>'+btn('back','‹ My calendars')+btn('save',local?'Save locally':'Save draft','go')+btn('rename','Rename')+btn('undo','Undo')+'<strong>'+(dirty?'Unsaved changes':'Saved · revision '+current.rev)+'</strong></div><h2>'+safe(c.name)+'</h2><small>'+safe(c.start)+' – '+safe(c.end)+' · Eastern time · '+remaining+' open overall</small><div class=row>'+btn('prevMonth','Previous month')+'<select id=month aria-label=Month>'+months.map(m=>'<option value="'+m+'">'+new Date(m+'-01T12:00Z').toLocaleString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})+'</option>').join('')+'</select>'+btn('nextMonth','Next month')+btn('fill','Auto-schedule selected')+btn('repeat','Recurring session')+btn('json','Backup')+btn('ics','Calendar file (.ics)')+btn('csv','CSV')+btn('xml','Excel XML')+btn('print','Print / PDF')+'</div><p>Choose a date to edit or move. Drag to swap within a month. Gold dates are reserved. Exports omit private notes, holds and closed days.</p><div id=placements></div><div class=dates id=dates></div>')
  q('month').value=month;q('month').onchange=()=>{month=q('month').value;draw()}
+ for(const [id,step] of [['prevMonth',-1],['nextMonth',1]]){
+ const m=months[months.indexOf(month)+step];q(id).disabled=!m;on(id,()=>{if(m){month=m;draw()}})
+ }
+ const blocks=preview?[]:data.state.curriculum.blocks;
+ let held=null;
+ const put=(index,d)=>run(()=>{
+  const block=blocks[index],titles=block.ids.map(id=>catalog.find(t=>t.startsWith(id+' · ')));
+  const plan=placeBlock(c,d,titles);
+  if(confirm('Add '+block.name+' to the draft?\n'+plan.map(([date,title])=>date+' · '+title).join('\n')))update(x=>{for(const [date,title] of plan)x.items[date].title=title})
+ });
+ if(blocks.length){
+ q('placements').innerHTML='<div class=row><select aria-label="Choose block" id=block>'+blocks.map((b,i)=>'<option value="'+i+'">'+safe(b.id+' · '+b.name)+'</option>').join('')+'</select><button draggable=true id=dragBlock>Drag block to date</button><input type=date id=blockDate aria-label="Start date">'+btn('place','Preview block')+'</div>';
+ q('blockDate').value=dates.find(d=>d.startsWith(month)&&!c.items[d].title&&!c.items[d].locked)||'';
+ q('dragBlock').ondragstart=e=>{held=q('block').value;e.dataTransfer.setData('text/plain','block')};
+ q('dragBlock').ondragend=()=>held=null;
+ on('place',()=>put(q('block').value,q('blockDate').value));
+ }
  on('back',()=>{if(leave())return home()})
  on('save',async()=>{
  let result=await write('save',current.id,current.rev,c)
@@ -205,11 +236,11 @@ function draw(){
  for(let d of dates.filter(d=>d.startsWith(month))){
  let b=document.createElement('button'),it=c.items[d];b.disabled=it.closed;b.className=it.closed?'off':it.anchor?'anchor':it.title?'busy':'blank'
  b.style.setProperty('--column',visibleDays.indexOf(dow(d))+1)
- b.textContent=[names[dow(d)]+' '+d.slice(8)+' · '+c.times[dow(d)].join('–'),(it.locked?'🔒 ':'')+(it.title||'+ Add conference'),it.presenter,it.faculty].filter(Boolean).join('\n')
+ b.textContent=[names[dow(d)]+' '+d.slice(8)+' · '+c.times[dow(d)].join('–'),(it.locked?'🔒 ':'')+(it.title||'+ Add conference'),it.presenter,it.faculty,c.pm?.[d]?c.pm[d].start+'–'+c.pm[d].end+' · '+c.pm[d].title:''].filter(Boolean).join('\n')
  b.onclick=()=>run(()=>edit(d))
  b.draggable=!!it.title&&!it.anchor&&!it.locked
  b.ondragstart=e=>{drag=d;e.dataTransfer.setData('text/plain',d)};b.ondragend=()=>drag=null;b.ondragover=e=>e.preventDefault()
- b.ondrop=e=>{e.preventDefault();if(drag&&drag!==d)run(()=>update(x=>move(x,drag,d)))}
+ b.ondrop=e=>{e.preventDefault();if(held!==null){const i=held;held=null;return put(i,d)}if(drag&&drag!==d)run(()=>update(x=>move(x,drag,d)))}
  q('dates').append(b)
  }
 }
@@ -221,6 +252,13 @@ function edit(d){
  q('move').disabled=it.anchor
  if(it.locked)root.querySelectorAll('input,select').forEach(el=>el.disabled=true)
  q('clear').disabled=it.locked||it.anchor
+ const pm=c.pm?.[d];
+ const pmButton=document.createElement('button');pmButton.textContent=pm?'Edit afternoon':'Add afternoon';
+ pmButton.onclick=()=>{view('<h2>Afternoon · '+d+'</h2><label>Conference or lab <input id=pmTitle></label><label>Start <input type=time id=pmStart></label><label>End <input type=time id=pmEnd></label>'+btn('pmSave','Apply to draft')+btn('pmCancel','Cancel')+(pm?btn('pmRemove','Remove afternoon'):''));
+ q('pmTitle').value=pm?.title||'';q('pmStart').value=pm?.start||'13:00';q('pmEnd').value=pm?.end||'14:00';
+ on('pmSave',()=>update(x=>afternoon(x,d,q('pmTitle').value,q('pmStart').value,q('pmEnd').value)));
+ on('pmCancel',draw);if(pm)on('pmRemove',()=>update(x=>delete x.pm[d]))
+ };root.append(pmButton);
  on('cancel',draw);on('clear',()=>update(x=>x.items[d]={id:crypto.randomUUID(),title:''}))
  on('apply',()=>update(x=>{
  let y=x.items[d]
