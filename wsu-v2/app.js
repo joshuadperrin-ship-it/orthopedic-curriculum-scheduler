@@ -260,7 +260,7 @@ async function startApp() {
     month=initial.start+"-07";const template=phase2Merge(initial).s;
     const numbered=atomicRenumber(template,bulkPlan(template),basePairs);
     numbered.s.curriculum.mandatoryPairs=numbered.pairs;
-    loadState(numbered.s);
+    loadState(newCycle(numbered.s,initial.start,2,true));
   }
   savedDraft=integrationBackup().schedule;
   $("team").innerHTML = offline
@@ -498,7 +498,7 @@ function roll(){
 function reviewChanges(source,next,label,parent){
   const before=new Map(source.events.map(e=>[e.id,e.date]));
   const diff=next.events.filter(e=>e.kind===EDU && before.get(e.id)!==e.date);
-  if(!diff.length)return alert("No eligible dates changed. Professional development is placed manually. Use Clear placements to try a blank draft.");
+  if(!diff.length)return alert("No eligible dates changed. Professional development is placed manually. Use Clear cycle to try a blank draft.");
   const moves=diff.filter(e=>before.has(e.id)).length;
   const d=modal(label, '<p>'+ (diff.length-moves)+' newly assigned · '+moves+' moved</p>'+
     '<button class="primary">Apply to draft</button>'+
@@ -510,13 +510,32 @@ function reviewChanges(source,next,label,parent){
 }
 function previewClear(){
  editor();
- const source=data.state, year=yearOf(month+"-01",source.start);
- const d=modal("Clear placements",'<p>Remove unlocked morning assignments, including presenters, regular lecture formats and notes. Keep conference content, completed and protected sessions, OITE dates, meetings and labs. Nothing is saved or published automatically.</p><button id="clearYear">Preview selected year</button> <button id="clearBoth">Preview full cycle</button>');
- for(const [id,y] of [["clearYear",year],["clearBoth",0]])d.querySelector("#"+id).onclick=()=>attempt(()=>{
-  check(source===data.state,"Schedule changed. Reopen the preview.");
-  const next=clearPlacements(source,y);
-  reviewDraft(source,next,"Preview open dates","Apply to draft",()=>{temporaryCommit(next);d.close()});
- });
+ const source=data.state,year=yearOf(month+"-01",source.start);
+ const title="July "+source.start+" – June "+cycleEnd(source);
+ const d=modal("Clear cycle · "+title,'<p>Choose which assignments to remove. The curriculum and other cycles stay intact.</p><label>Scope <select><option value="core">Lectures and blocks only · full cycle</option>'+(source.duration===1?'':'<option value="year">Lectures and blocks · selected year</option>')+((role==="admin"||offline)?'<option value="all">Whole calendar · all teaching sessions and labs</option>':'')+'</select></label><p role="status"></p><button data-first>Confirm removal · 1 of 2</button> <button data-cancel>Cancel</button>');
+ const choice=d.querySelector("select"),status=d.querySelector('[role=status]'),first=d.querySelector('[data-first]');
+ let next,description;
+ function preview(){
+  try{
+   const full=choice.value==="all";
+   next=full?clearWholeCycle(source):clearTeaching(source,choice.value==="year"?year:0);
+   const total=s=>s.events.filter(e=>[EDU,LAB].includes(e.kind)).length;
+   const removed=total(source)-total(next);
+   description=removed+" assignments will be removed. "+(full?"Includes OITE reviews, standalone conferences, lab dates and annual plans. Recurring meetings and breaks remain.":"Standalone conferences, OITE reviews, labs, protected and completed assignments remain.");
+   first.disabled=!removed;status.textContent=removed?description:"No eligible assignments to clear.";
+  }catch(e){first.disabled=true;status.textContent=e.message}
+ }
+ choice.onchange=preview;preview();
+ d.querySelector('[data-cancel]').onclick=()=>d.close();
+ first.onclick=()=>attempt(()=>{
+  check(source===data.state,"Calendar changed. Reopen Clear cycle.");
+  const final=modal("Final confirmation · 2 of 2",'<p><b>'+esc(title)+'</b></p><p>'+esc(choice.selectedOptions[0].textContent)+'</p><p>'+esc(description)+'</p><p>This changes the draft only. Use Undo to reverse it before saving.</p><button data-keep>Cancel</button> <button data-remove>Confirm and clear draft</button>');
+  final.querySelector('[data-keep]').onclick=()=>{final.close();d.close()};
+  final.querySelector('[data-remove]').onclick=()=>attempt(()=>{
+   check(data.state===source&&!saving&&!publishing,"Calendar changed. Reopen Clear cycle.");
+   temporaryCommit(next,true);final.close();d.close()
+  })
+ })
 }
 function reflow(rebuild=false){
   attempt(()=>{
@@ -596,13 +615,13 @@ function drawMonth() {
   panel.innerHTML =
     '<div class="bar"><button id="backMonth">‹</button><input type=month value="' +
     month +
-    '"><button id="nextMonth">›</button><button class="primary" onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="previewClear()">Clear placements</button></div><p>' +
+    '"><button id="nextMonth">›</button><button onclick="reflow()">Auto-schedule</button><button onclick="reflow(true)">Rebuild schedule</button><button onclick="findSession()">Find session</button><button id="annualButton">Annual planning</button><button id="undoDraft">Undo</button><button onclick="previewClear()">Clear cycle</button></div><p>' +
     a.filter((e) => e.kind === EDU).length +
     " assigned · " +
     missing.length +
     " unassigned · " +
     a.filter(fixed).length +
-    ' protected · Eastern time</p><p>Auto-schedule fills open dates. Rebuild can rearrange unlocked sessions. Professional development stays manual. Preview changes before applying them.</p><div class="grid"></div>';
+    ' protected · Eastern time</p><p>Select an open date to place a lecture or block. Auto-schedule runs only when selected. Rebuild can rearrange unlocked sessions. Professional development stays manual. Preview changes before applying them.</p><div class="grid"></div>';
   const bar=panel.querySelector(".bar");
   panel.querySelector("input").setAttribute("aria-label","Conference month");
   if(residentView()){
@@ -726,7 +745,7 @@ function drawMonth() {
   $("customCalendarButton").onclick=()=>attempt(async()=>{
     document.querySelector(".nav").classList.remove("open");
     if(role==="guest")return showLogin();
-    if(!window.openCustomCalendars) await import("./custom/custom.js?v=feedback2");
+    if(!window.openCustomCalendars) await import("./custom/custom.js?v=manual26");
     await window.openCustomCalendars();
   });
   panel.querySelector("input").title="Focus here and scroll to change months";
@@ -813,6 +832,24 @@ function sessionPanel(e) {
     if(l)button(guide.ready?guide.label:"Teaching details",()=>details(l.id));
   }
   if (residentView() || e.kind === "No conference") return;
+  if(e.kind==="Open"&&!fixed(e)){
+   const current=data.state,used=new Set(current.events.map(x=>x.id));
+   const available=x=>(!x.year||x.year===e.year)&&!used.has(x.id);
+   const select=document.createElement("select");select.setAttribute("aria-label","Lecture or block");
+   select.style.maxWidth="100%";select.append(new Option("Choose a lecture or block",""));
+   for(const [label,items] of [["Blocks",data.blocks.filter(b=>available(b)&&b.ids.every(id=>!used.has(id)))],["Conferences",data.lectures.filter(l=>available(l)&&l.category!==LAB&&l.format!=="OR")]]){
+    const group=document.createElement("optgroup");group.label=label;
+    for(const item of items)group.append(new Option(item.id+" · "+(item.name||item.title),item.id));
+    select.append(group)
+   }
+   d.append(select);
+   button("Preview placement",()=>{
+    check(current===data.state&&select.value,"Choose a lecture or block.");
+    const candidate=apply(clone(current),{type:"place",id:select.value,date:e.date});
+    check(current.events.filter(x=>x.kind===EDU).every(x=>candidate.events.some(y=>y.date===x.date&&x.id===y.id)),"A linked block is already scheduled. Use the inventory to move it.");
+    validate(candidate);reviewChanges(current,candidate,"Manual placement",d)
+   });
+  }
   if(e.kind===EDU&&!fixed(e)&&["FC","DL","FRD","PP","CL",""].includes(e.format)){
     button("Choose teaching format",()=>{
       const m=modal("Teaching format",'<select aria-label="Teaching format">'+["","FC","DL","FRD","PP","CL"].map(k=>'<option value="'+k+'" '+(e.format===k?'selected':'')+'>'+esc(formats[k]||"Unassigned")+'</option>').join("")+'</select> <button class="primary">Apply to draft</button>');
