@@ -155,7 +155,7 @@ async function home(){
  if(!x.archived)action('Open',()=>open(v))
  action('Duplicate',()=>duplicate(x))
  action(x.archived?'Unarchive':'Archive',async()=>{await write('save',v.id,v.rev,{...x,archived:!x.archived});await home()})
- if(x.archived)action('Delete',async()=>{if(confirm('Permanently delete '+x.name+'?')){await write('delete',v.id,v.rev);await home()}})
+ if(x.archived)action('Delete',async()=>{if(confirm('1 of 2 · Delete '+x.name+' ('+x.start+' – '+x.end+')?')&&confirm('2 of 2 · Permanently delete '+x.name+'? This cannot be undone.')){await write('delete',v.id,v.rev);await home()}})
  q('cards').append(card)
  }
 }
