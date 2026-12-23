@@ -533,6 +533,7 @@ function reviewSlots(slots,exam,days,year,count=6){
 // Overlay only teaching slots on the base cycle, preserving meetings and reserves.
 function scheduleShape(s){
  const shape=calendar(s.start,s.flexible?[null,null]:s.exams,s.curriculum,s.reviewWindows).filter(e=>e.year<=(s.duration||2));
+ if(s.manualBlank)for(const e of shape)if([EDU,"Review"].includes(e.kind))Object.assign(e,empty(e));
  for(const year of cycleYears(s)){
   const plan=s.reviewPlans?.[year];
   if(!plan)continue;
@@ -718,7 +719,7 @@ function proposeSchedule(state,rebuild=false){
  const manual=new Set(next.curriculum.lectures.filter(l=>l.format==="PD").map(l=>l.id));
  const kept=new Map(next.events.filter(e=>manual.has(e.id)).map(e=>[e.id,structuredClone(e)]));
  for(const e of next.events)if(kept.has(e.id))e.locked=true;
- const candidate=rebuild||(next.flexible&&!next.events.some(e=>e.kind===EDU&&e.format!=="OR"))?optimize(next):fillGaps(next);
+ const candidate=rebuild||((next.flexible||next.manualBlank)&&!next.events.some(e=>e.kind===EDU&&e.format!=="OR"))?optimize(next):fillGaps(next);
  check(candidate,"Could not fill the gaps without moving existing sessions. Try Rebuild schedule.");
  candidate.events=candidate.events.map(e=>manual.has(e.id)?kept.get(e.id)||empty(e):e);
  validate(candidate);return candidate;
@@ -779,4 +780,24 @@ function syncTeaching(s,prior){
 }
 function checkCycles(s){
  for(const cycle of cycleList(s))validate(cycle);
+}
+
+function clearTeaching(s,year=0){
+ const next=structuredClone(s);
+ const ids=new Set(next.curriculum.lectures.filter(l=>l.category==="Core"||l.block).map(l=>l.id));
+ next.events=next.events.map(e=>e.kind===EDU&&ids.has(e.id)&&e.format!=="OR"&&!fixed(e)&&(!year||year===e.year)?empty(e):e);
+ validate(next);return next;
+}
+function clearWholeCycle(s){
+ check(!s.events.some(e=>fixed(e)&&[EDU,LAB].includes(e.kind)),"Unlock protected assignments and reopen completed sessions before clearing the whole calendar.");
+ const next=newCycle(s,s.start,s.duration||2,true);
+ next.otherCycles=structuredClone(s.otherCycles||[]);
+ if(!next.otherCycles.length)delete next.otherCycles;
+ next.flexible=!!s.flexible;next.manualBlank=true;
+ if(s.exams)next.exams=structuredClone(s.exams);
+ if(s.reviewWindows)next.reviewWindows=structuredClone(s.reviewWindows);
+ next.events=scheduleShape(next);
+ const recurring=new Map(s.events.filter(e=>![EDU,LAB,"Open","Reserve"].includes(e.kind)).map(e=>[e.date,e]));
+ next.events=next.events.map(e=>recurring.get(e.date)?.kind===e.kind?structuredClone(recurring.get(e.date)):e);
+ validate(next);return next;
 }
